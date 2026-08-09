@@ -202,53 +202,161 @@ fun AuraTryScreen(outfits: List<Outfit>, onOutfitSelected: (Outfit) -> Unit) {
     var selectedOutfit by remember { mutableStateOf(outfits.first()) }
     var aiPitchText by remember { mutableStateOf("Ready to scan...") }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        // 1. CameraX PreviewView (Full Screen Background)
-        CameraPreviewView(modifier = Modifier.fillMaxSize())
+    // Colors based on OriginOS Premium Speedtech
+    val Obsidian = Color(0xFF0A0A0F)
+    val CharcoalGlass = Color(0xBF14141E)
+    val Cyan = Color(0xFF00FFCC)
+    val Crimson = Color(0xFFFF0055)
+    val Gold = Color(0xFFFFD700)
+    val Titanium = Color(0xFF8A8A9E)
 
-        // 2. Translucent AR HUD Header
+    Box(modifier = Modifier.fillMaxSize().background(Obsidian)) {
+        // 1. CameraX PreviewView
+        CameraPreviewView(modifier = Modifier.fillMaxSize())
+        
+        // Dark Overlay for Camera Stream
+        Box(modifier = Modifier.fillMaxSize().background(Obsidian.copy(alpha = 0.4f)))
+
+        // 2. Telemetry Grid Layer
+        Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+            // REC Indicator
+            Row(modifier = Modifier.align(Alignment.TopStart), verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.size(6.dp).background(Cyan, androidx.compose.foundation.shape.CircleShape))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("REC", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            }
+            
+            // FPS Counter
+            Text(
+                "AI NPU 60 FPS", 
+                modifier = Modifier.align(Alignment.TopEnd),
+                color = Cyan, 
+                fontSize = 10.sp, 
+                fontWeight = FontWeight.Bold, 
+                letterSpacing = 2.sp
+            )
+            
+            // P2P and AR Status
+            Text(
+                "P2P SYNC 12ms", 
+                modifier = Modifier.align(Alignment.BottomStart),
+                color = Titanium, 
+                fontSize = 10.sp, 
+                fontWeight = FontWeight.Bold, 
+                letterSpacing = 2.sp
+            )
+            Text(
+                "AR: ON", 
+                modifier = Modifier.align(Alignment.BottomEnd),
+                color = Titanium, 
+                fontSize = 10.sp, 
+                fontWeight = FontWeight.Bold, 
+                letterSpacing = 2.sp
+            )
+        }
+
+        // 3. Center AR Reticle & Clothing Overlay Layer
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(280.dp, 380.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            // Corner brackets
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val bracketSize = 24.dp.toPx()
+                val strokeWidth = 2.dp.toPx()
+                val color = Cyan.copy(alpha = 0.6f)
+                
+                // Top Left
+                drawLine(color, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(bracketSize, 0f), strokeWidth)
+                drawLine(color, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(0f, bracketSize), strokeWidth)
+                // Top Right
+                drawLine(color, androidx.compose.ui.geometry.Offset(size.width, 0f), androidx.compose.ui.geometry.Offset(size.width - bracketSize, 0f), strokeWidth)
+                drawLine(color, androidx.compose.ui.geometry.Offset(size.width, 0f), androidx.compose.ui.geometry.Offset(size.width, bracketSize), strokeWidth)
+                // Bottom Left
+                drawLine(color, androidx.compose.ui.geometry.Offset(0f, size.height), androidx.compose.ui.geometry.Offset(bracketSize, size.height), strokeWidth)
+                drawLine(color, androidx.compose.ui.geometry.Offset(0f, size.height), androidx.compose.ui.geometry.Offset(0f, size.height - bracketSize), strokeWidth)
+                // Bottom Right
+                drawLine(color, androidx.compose.ui.geometry.Offset(size.width, size.height), androidx.compose.ui.geometry.Offset(size.width - bracketSize, size.height), strokeWidth)
+                drawLine(color, androidx.compose.ui.geometry.Offset(size.width, size.height), androidx.compose.ui.geometry.Offset(size.width, size.height - bracketSize), strokeWidth)
+            }
+            
+            // Center Crosshair
+            Box(modifier = Modifier.size(8.dp).background(Cyan.copy(alpha = 0.5f), androidx.compose.foundation.shape.CircleShape))
+
+            // AR Asset Placeholder
+            Image(
+                painter = painterResource(id = selectedOutfit.drawableRes),
+                contentDescription = null,
+                modifier = Modifier.size(260.dp)
+            )
+        }
+
+        // 4. Translucent AR HUD Header
         Surface(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 48.dp, start = 16.dp, end = 16.dp),
-            color = Color(0xCC0A0A0F),
-            shape = RoundedCornerShape(16.dp)
+                .padding(top = 56.dp, start = 16.dp, end = 16.dp),
+            color = CharcoalGlass,
+            shape = RoundedCornerShape(28.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Cyan.copy(alpha = 0.4f))
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                modifier = Modifier.padding(20.dp),
             ) {
-                Text(
-                    text = "⚡ AuraTry AR Stylist",
-                    color = Color(0xFF00FFCC),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = aiPitchText,
-                    color = Color.White,
-                    fontSize = 14.sp
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.size(16.dp, 16.dp).background(Cyan))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "AURATRY AR // STYLIST",
+                            color = Titanium,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            letterSpacing = 1.5.sp
+                        )
+                    }
+                    
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .background(Cyan.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
+                            .border(1.dp, Cyan.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Box(modifier = Modifier.size(6.dp).background(Cyan, androidx.compose.foundation.shape.CircleShape))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("NPU ACTIVE", color = Cyan, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    }
+                }
+                
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(crossAxisAlignment = CrossAxisAlignment.Start) {
+                    Text("✨", fontSize = 20.sp, modifier = Modifier.padding(top = 2.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = aiPitchText,
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = 20.sp
+                    )
+                }
             }
         }
 
-        // 3. AR Clothing Overlay Layer
-        Image(
-            painter = painterResource(id = selectedOutfit.drawableRes),
-            contentDescription = null,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .size(300.dp)
-        )
-
-        // 4. Outfit Carousel Selector
+        // 5. Outfit Carousel Selector (OriginOS Component Dock)
         LazyRow(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 32.dp),
+                .padding(bottom = 48.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp)
+            contentPadding = PaddingValues(horizontal = 24.dp)
         ) {
             items(outfits) { outfit ->
                 OutfitCard(
@@ -256,7 +364,7 @@ fun AuraTryScreen(outfits: List<Outfit>, onOutfitSelected: (Outfit) -> Unit) {
                     isSelected = selectedOutfit.id == outfit.id,
                     onClick = {
                         selectedOutfit = outfit
-                        aiPitchText = "Generating hype..."
+                        aiPitchText = "Scanning matrix vectors..."
                         onOutfitSelected(outfit)
                     }
                 )
@@ -267,23 +375,54 @@ fun AuraTryScreen(outfits: List<Outfit>, onOutfitSelected: (Outfit) -> Unit) {
 
 @Composable
 fun OutfitCard(outfit: Outfit, isSelected: Boolean, onClick: () -> Unit) {
-    val borderColor = if (isSelected) Color(0xFFFF0055) else Color.Transparent
+    val Crimson = Color(0xFFFF0055)
+    val Cyan = Color(0xFF00FFCC)
+    val CharcoalGlass = Color(0xBF14141E)
+    val Titanium = Color(0xFF8A8A9E)
+
+    val borderColor = if (isSelected) Crimson else Cyan.copy(alpha = 0.2f)
+    val yOffset = if (isSelected) (-12).dp else 0.dp
+    val opacity = if (isSelected) 1f else 0.6f
     
     Box(
         modifier = Modifier
-            .size(80.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color(0x88000000))
-            .border(2.dp, borderColor, RoundedCornerShape(12.dp))
+            .offset(y = yOffset)
+            .size(100.dp, 130.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(CharcoalGlass)
+            .border(if (isSelected) 2.dp else 1.dp, borderColor, RoundedCornerShape(20.dp))
             .clickable { onClick() }
-            .padding(8.dp),
-        contentAlignment = Alignment.Center
+            .padding(12.dp),
+        contentAlignment = Alignment.BottomCenter
     ) {
-        Image(
-            painter = painterResource(id = outfit.drawableRes),
-            contentDescription = outfit.name,
-            modifier = Modifier.fillMaxSize()
-        )
+        if (isSelected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = (-20).dp)
+                    .background(Crimson, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text("ACTIVE", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+            }
+        }
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .size(72.dp)
+                    .background(Color.White.copy(alpha = if (isSelected) 0.15f else 0.05f), RoundedCornerShape(16.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = outfit.name,
+                color = if (isSelected) Color.White else Titanium,
+                fontSize = 12.sp,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1
+            )
+        }
     }
 }
 
