@@ -4,11 +4,12 @@ plugins {
 }
 
 import java.util.Properties
+import java.io.FileInputStream
 
 val localProperties = Properties()
 val localPropertiesFile = rootProject.file("local.properties")
 if (localPropertiesFile.exists()) {
-    localProperties.load(java.io.FileInputStream(localPropertiesFile))
+    localProperties.load(FileInputStream(localPropertiesFile))
 }
 val openRouterApiKey = localProperties.getProperty("OPENROUTER_API_KEY") ?: "\"dummy_key\""
 
