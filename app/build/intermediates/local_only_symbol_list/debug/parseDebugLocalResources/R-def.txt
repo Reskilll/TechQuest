@@ -1,0 +1,17 @@
+R_DEF: Internal format may change without notice
+local
+string app_name
+string error_fetching_answer
+string example_question_battery
+string example_question_camera
+string example_question_storage
+string fallback_insight_all_good
+string fallback_insight_battery_good
+string fallback_insight_battery_low
+string fallback_insight_storage_high
+string message_hint
+string retry
+string send
+string stat_battery
+string stat_storage
+string welcome_message

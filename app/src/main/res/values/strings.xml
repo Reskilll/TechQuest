@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">PhoneMate</string>
+    <string name="welcome_message">Hi there! I\'m PhoneMate, your on-device AI assistant. How can I help you today?</string>
+    <string name="example_question_battery">How\'s my battery?</string>
+    <string name="example_question_storage">Optimize my storage</string>
+    <string name="example_question_camera">Camera tips</string>
+    <string name="message_hint">Type a message...</string>
+    <string name="send">Send</string>
+    <string name="error_fetching_answer">Failed to get an answer. Please check your network and try again.</string>
+    <string name="retry">Retry</string>
+    <string name="stat_battery">Battery</string>
+    <string name="stat_storage">Storage</string>
+    <string name="fallback_insight_battery_low">Battery is at %1$d%% — might be worth plugging in soon.</string>
+    <string name="fallback_insight_storage_high">Storage is almost full (%1$d%% used) — consider clearing some space.</string>
+    <string name="fallback_insight_battery_good">Battery is looking good at %1$d%%.</string>
+    <string name="fallback_insight_all_good">Phone health is solid. Battery at %1$d%% and storage has plenty of space.</string>
+</resources>
