@@ -1,0 +1,1781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>AI DARE</title>
+
+<!-- installable app shell -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#060607">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AI DARE">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#060607;
+    --surface:#101013;
+    --line:#1E1E23;
+    --accent:#FF5A00;
+    --accent-2:#00E5FF;
+    --danger:#FF2D3C;
+    --ok:#00E08A;          /* correct-state flash only */
+    --text:#FFFFFF;
+    --muted:#74747E;
+
+    --shear:10px;          /* 8deg over a ~72px edge */
+
+    /* notch / gesture-bar insets — 0 in a normal browser tab */
+    --sat:env(safe-area-inset-top, 0px);
+    --sab:env(safe-area-inset-bottom, 0px);
+    --sal:env(safe-area-inset-left, 0px);
+    --sar:env(safe-area-inset-right, 0px);
+  }
+
+  *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+
+  html, body {
+    width:100%; height:100%;
+    overflow:hidden;
+    position:fixed; top:0; left:0;
+    touch-action:none;
+    -webkit-user-select:none; user-select:none;
+    -webkit-tap-highlight-color:transparent;
+    overscroll-behavior:none;
+  }
+
+  body {
+    font-family:'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    -webkit-font-smoothing:antialiased;
+  }
+
+  #app { position:absolute; inset:0; }
+
+  /* static diagonal stripes — never animated */
+  #app::before {
+    content:'';
+    position:absolute; inset:0;
+    background:repeating-linear-gradient(
+      12deg,
+      rgba(255,90,0,.03) 0px,
+      rgba(255,90,0,.03) 2px,
+      transparent 2px,
+      transparent 11px
+    );
+    pointer-events:none;
+    z-index:0;
+  }
+
+  /* ---------- type primitives ---------- */
+  .num {
+    font-variant-numeric:tabular-nums;
+    font-feature-settings:'tnum' 1;
+    font-weight:700;
+    letter-spacing:-.03em;
+  }
+  .lbl {
+    display:block;
+    font-size:11px; font-weight:500;
+    letter-spacing:.18em;
+    text-transform:uppercase;
+    color:var(--muted);
+  }
+
+  /* ---------- shear helpers (8deg, static clip) ---------- */
+  .shear   { clip-path:polygon(0 0, 100% 0, calc(100% - var(--shear)) 100%, 0 100%); }
+  .edge    { background:var(--line); padding:1px; }
+  .edge > .edge-in { background:var(--surface); }
+
+  /* ---------- screens ---------- */
+  .screen {
+    position:absolute; inset:0;
+    display:flex; flex-direction:column;
+    opacity:0;
+    transform:translate3d(0,16px,0);
+    transition:opacity 180ms ease, transform 180ms ease;
+    pointer-events:none;
+    z-index:1;
+  }
+  .screen.active { opacity:1; transform:translate3d(0,0,0); pointer-events:auto; }
+
+  /* ---------- buttons ---------- */
+  .btn {
+    position:relative;
+    padding:19px 40px;
+    font-family:inherit; font-size:14px; font-weight:700;
+    letter-spacing:.18em; text-transform:uppercase;
+    color:var(--bg);
+    background:var(--accent);
+    border:0; border-radius:0;
+    touch-action:none;
+    transition:transform 110ms ease, opacity 110ms ease;
+    clip-path:polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+    padding-right:52px;
+  }
+  .btn.pressed { transform:scale(.965); opacity:.88; }
+
+  .btn.ghost {
+    color:var(--text);
+    background:var(--surface);
+    border:1px solid var(--line);
+    clip-path:none;
+    padding-right:40px;
+  }
+  .btn.ghost.pressed { background:var(--line); }
+
+  /* ================= WELCOME ================= */
+  #screen-welcome {
+    align-items:center; justify-content:center; text-align:center;
+    padding:calc(28px + var(--sat)) calc(28px + var(--sar)) calc(28px + var(--sab)) calc(28px + var(--sal));
+  }
+  #wTop { display:flex; align-items:center; gap:10px; margin-bottom:22px; }
+  #wTop .rule { width:34px; height:1px; background:var(--accent); }
+  #screen-welcome h1 {
+    font-size:clamp(52px, 19vw, 88px);
+    font-weight:700; letter-spacing:-.045em; line-height:.92;
+    text-transform:uppercase;
+  }
+  #screen-welcome h1 span { color:var(--accent); }
+  #wSub { margin-top:14px; }
+  #wTag {
+    margin-top:26px; padding-top:16px;
+    border-top:1px solid var(--line);
+    font-size:13px; color:var(--muted); letter-spacing:.04em;
+    width:min(280px, 76vw);
+  }
+  #wTag b { color:var(--accent-2); font-variant-numeric:tabular-nums; font-weight:700; }
+  #screen-welcome .btn { margin-top:34px; }
+
+  /* ================= GAME ================= */
+  #screen-game { padding:0; }
+
+  #hud {
+    display:grid; grid-template-columns:1fr 1fr 1fr;
+    align-items:end;
+    padding:calc(20px + var(--sat)) calc(18px + var(--sar)) 12px calc(18px + var(--sal));
+    border-bottom:1px solid var(--line);
+  }
+  #hud .cell + .cell { border-left:1px solid var(--line); padding-left:14px; }
+  #hud .cell:nth-child(2) { text-align:left; }
+  #hud .cell:nth-child(3) { text-align:right; }
+  #hud .v { display:block; margin-top:6px; font-size:30px; line-height:1; color:var(--accent-2); }
+  #hud .v.warn { color:var(--danger); }
+  #hud .v small { font-size:14px; color:var(--muted); font-weight:500; letter-spacing:0; }
+
+  /* timer: thin bar draining left -> right */
+  #timebar { height:3px; background:var(--line); position:relative; overflow:hidden; }
+  #timebarFill {
+    position:absolute; inset:0;
+    background:var(--accent);
+    transform-origin:right center;
+    transform:scaleX(1);
+    will-change:transform;
+  }
+
+  .stage {
+    flex:1; position:relative;
+    display:none; flex-direction:column;
+    align-items:center; justify-content:center;
+    gap:26px;
+    padding:18px calc(18px + var(--sar)) calc(18px + var(--sab)) calc(18px + var(--sal));
+  }
+  .stage.on { display:flex; }
+
+  .chip {
+    font-size:11px; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--bg); background:var(--accent);
+    padding:5px 18px 5px 12px;
+    clip-path:polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  }
+  .prompt {
+    font-size:22px; font-weight:700; letter-spacing:-.02em;
+    text-align:center; line-height:1.3; padding:0 4px;
+    text-transform:uppercase;
+  }
+
+  /* memory */
+  #memSeq { display:flex; gap:12px; }
+  .dot {
+    width:52px; height:52px; border-radius:50%;
+    border:1px solid #FFFFFF;
+    animation:pop 220ms cubic-bezier(.2,.9,.25,1) backwards;
+  }
+  @keyframes pop { from { opacity:0; transform:scale(.6); } to { opacity:1; transform:scale(1); } }
+
+  #memOptions { display:grid; grid-template-columns:repeat(2,1fr); gap:12px; width:100%; max-width:320px; }
+  .swatch {
+    height:92px; border-radius:4px;
+    border:1px solid rgba(255,255,255,.85);
+    touch-action:none;
+    transition:transform 110ms ease;
+    animation:pop 200ms cubic-bezier(.2,.9,.25,1) backwards;
+  }
+  .swatch.pressed { transform:scale(.94); }
+
+  /* reaction */
+  #reactField { position:absolute; inset:0; }
+  #reactTarget {
+    position:absolute; top:0; left:0;
+    width:96px; height:96px;
+    opacity:0;
+    will-change:transform, opacity;
+  }
+  #reactTarget.show { opacity:1; }
+  #reactTarget .disc {
+    position:absolute; inset:14px;
+    border-radius:50%;
+    background:var(--accent);
+  }
+  #reactTarget .ring {
+    position:absolute; inset:0;
+    border-radius:50%;
+    border:2px solid var(--accent-2);
+    transform:scale(1);
+  }
+  #reactTarget.show .ring { animation:contract 900ms cubic-bezier(.3,.7,.3,1) infinite; }
+  @keyframes contract {
+    0%   { transform:scale(1.55); opacity:0; }
+    35%  { opacity:1; }
+    100% { transform:scale(.62); opacity:0; }
+  }
+
+  #reactInfo {
+    position:absolute; left:0; right:0; top:50%;
+    transform:translate3d(0,-50%,0);
+    text-align:center; pointer-events:none;
+  }
+  #reactInfo .rl { font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:var(--muted); }
+  #reactInfo .rn {
+    display:block; margin-top:4px;
+    font-size:46px; line-height:1; color:var(--accent-2);
+    font-variant-numeric:tabular-nums; font-weight:700; letter-spacing:-.03em;
+  }
+  #reactInfo .rn.bad { color:var(--danger); font-size:26px; }
+  #reactInfo .rg { display:block; margin-top:6px; font-size:11px; letter-spacing:.18em; color:var(--accent); text-transform:uppercase; }
+
+  #reactDots { position:absolute; left:0; right:0; bottom:calc(18px + var(--sab)); display:flex; gap:6px; justify-content:center; }
+  #reactDots span { width:34px; height:3px; background:var(--line); }
+  #reactDots span.done { background:var(--accent); }
+  #reactDots span.miss { background:var(--danger); }
+
+  /* puzzle */
+  #puzOptions { display:flex; flex-direction:column; gap:10px; width:100%; max-width:340px; }
+  .opt {
+    width:100%;
+    padding:20px 18px; text-align:left;
+    font-family:inherit; font-size:16px; font-weight:500;
+    letter-spacing:.01em;
+    color:var(--text); background:var(--surface);
+    border:1px solid var(--line); border-radius:4px;
+    touch-action:none;
+    transition:transform 110ms ease, background-color 110ms ease, border-color 110ms ease;
+    animation:pop 200ms cubic-bezier(.2,.9,.25,1) backwards;
+  }
+  .opt.pressed {
+    transform:scale(.98);
+    background:var(--accent);
+    border-color:var(--accent);
+    color:var(--bg);
+  }
+
+  /* feedback */
+  #feedback {
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    opacity:0; pointer-events:none;
+    background:rgba(6,6,7,.9);
+    transition:opacity 140ms ease;
+    z-index:5;
+  }
+  #feedback.on { opacity:1; }
+  #feedback .fb {
+    font-size:34px; font-weight:700; letter-spacing:-.02em; text-transform:uppercase;
+    animation:popbig 260ms cubic-bezier(.2,.9,.25,1);
+  }
+  #feedback .fb .pts { color:var(--accent-2); font-variant-numeric:tabular-nums; }
+  #feedback .ok { color:var(--ok); }
+  #feedback .no { color:var(--danger); }
+  @keyframes popbig { from { transform:scale(.72); opacity:0; } to { transform:scale(1); opacity:1; } }
+
+  /* edge flash */
+  #flash {
+    position:absolute; inset:0;
+    border:3px solid transparent;
+    opacity:0; pointer-events:none; z-index:30;
+    transition:opacity 130ms ease;
+  }
+  #flash.ok { border-color:var(--ok); }
+  #flash.no { border-color:var(--danger); }
+  #flash.on { opacity:1; }
+
+  /* shake */
+  .shake { animation:shake 300ms cubic-bezier(.36,.07,.19,.97); }
+  @keyframes shake {
+    0%,100% { transform:translate3d(0,0,0); }
+    12%     { transform:translate3d(-9px,0,0); }
+    28%     { transform:translate3d(8px,0,0); }
+    44%     { transform:translate3d(-6px,0,0); }
+    60%     { transform:translate3d(5px,0,0); }
+    78%     { transform:translate3d(-3px,0,0); }
+  }
+
+  /* ================= RESULT ================= */
+  #screen-result { padding:0; }
+  #resScroll {
+    flex:1; overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
+    touch-action:pan-y;
+    padding:calc(26px + var(--sat)) calc(18px + var(--sar)) calc(32px + var(--sab)) calc(18px + var(--sal));
+    display:flex; flex-direction:column; align-items:center; gap:20px;
+  }
+
+  .reveal { opacity:0; transform:translate3d(0,14px,0); transition:opacity 260ms ease, transform 260ms ease; }
+  .reveal.in { opacity:1; transform:translate3d(0,0,0); }
+
+  #resScoreWrap { width:100%; max-width:360px; }
+  #resScoreWrap .lbl { margin-bottom:2px; }
+  #resScore {
+    font-size:clamp(72px, 25vw, 104px); line-height:.9;
+    color:var(--accent-2);
+  }
+  #resScoreMax { margin-top:8px; padding-top:10px; border-top:1px solid var(--line); }
+
+  /* bars */
+  #bars { width:100%; max-width:360px; display:flex; flex-direction:column; gap:16px; }
+  .bar-row { display:flex; flex-direction:column; gap:8px; }
+  .bar-head { display:flex; justify-content:space-between; align-items:baseline; }
+  .bar-val { font-size:18px; color:var(--accent-2); font-variant-numeric:tabular-nums; font-weight:700; letter-spacing:-.03em; }
+  .bar-track { height:6px; border-radius:0; background:var(--surface); border:1px solid var(--line); overflow:hidden; }
+  .bar-fill {
+    height:100%; width:100%;
+    background:var(--accent);
+    transform-origin:left center;
+    transform:scaleX(0);
+    transition:transform 700ms cubic-bezier(.2,.8,.2,1);
+    will-change:transform;
+  }
+
+  /* persona */
+  #personaEdge { width:100%; max-width:360px; --shear:26px; }
+  #persona { padding:22px 18px 24px; text-align:left; }
+  #personaRow { display:flex; align-items:center; gap:14px; margin-top:10px; }
+  #personaEmoji { font-size:44px; line-height:1; }
+  #personaName {
+    font-size:clamp(28px, 9.5vw, 40px); font-weight:700;
+    letter-spacing:-.045em; line-height:.95;
+    text-transform:uppercase; color:var(--accent);
+  }
+
+  /* blocks */
+  #blocks { width:100%; max-width:360px; display:flex; flex-direction:column; gap:10px; }
+  .block {
+    padding:15px 16px;
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-left:2px solid var(--line);
+    border-radius:4px;
+  }
+  .block h3 { margin-bottom:7px; }
+  .block p {
+    font-size:14px; line-height:1.55; color:var(--text);
+    opacity:1;
+    transition:opacity 160ms ease;
+  }
+  .block p.swap { opacity:0; }
+  .block.strength { border-left-color:var(--ok); }
+  .block.weakness { border-left-color:var(--danger); }
+  .block.verdict  { border-left-color:var(--accent); }
+  .block.tip      { border-left-color:var(--accent-2); }
+
+  #resStats {
+    width:100%; max-width:360px;
+    padding-top:14px; border-top:1px solid var(--line);
+    font-size:11px; line-height:2; letter-spacing:.18em;
+    text-transform:uppercase; color:var(--muted);
+  }
+  #resStats b { color:var(--accent-2); font-variant-numeric:tabular-nums; font-weight:700; letter-spacing:.04em; }
+
+  #resActions { width:100%; max-width:360px; display:flex; flex-direction:column; gap:10px; margin-top:2px; }
+  #resActions .btn { width:100%; padding:19px; text-align:center; }
+
+
+  /* ================= LEADERBOARD ================= */
+  #lbScroll {
+    flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; touch-action:pan-y;
+    padding:calc(26px + var(--sat)) calc(18px + var(--sar)) calc(32px + var(--sab)) calc(18px + var(--sal));
+    display:flex; flex-direction:column; align-items:center; gap:16px;
+  }
+  #lbHead { width:100%; max-width:360px; }
+  #lbTitle { font-size:clamp(30px,10vw,42px); font-weight:700; letter-spacing:-.045em; text-transform:uppercase; color:var(--accent); line-height:.95; }
+  #lbMeta { margin-top:8px; padding-top:10px; border-top:1px solid var(--line); display:flex; justify-content:space-between; align-items:baseline; }
+  #lbLive { display:flex; align-items:center; gap:7px; }
+  #lbLive .pip { width:7px; height:7px; border-radius:50%; background:var(--muted); }
+  #lbLive.on .pip { background:var(--ok); }
+  #lbRows { width:100%; max-width:360px; display:flex; flex-direction:column; gap:7px; }
+  .lbRow {
+    display:grid; grid-template-columns:34px 1fr auto; align-items:center; gap:10px;
+    padding:13px 14px; background:var(--surface); border:1px solid var(--line);
+    border-left:2px solid var(--line); border-radius:4px;
+    animation:pop 220ms cubic-bezier(.2,.9,.25,1) backwards;
+  }
+  .lbRow.top1 { border-left-color:var(--accent); }
+  .lbRow.top2 { border-left-color:#B0B0BC; }
+  .lbRow.top3 { border-left-color:#8A5A2B; }
+  .lbRow.me   { border-color:var(--accent); }
+  .lbRank { font-size:15px; font-weight:700; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .lbRow.top1 .lbRank { color:var(--accent); }
+  .lbName { font-size:15px; font-weight:700; letter-spacing:-.01em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .lbSub { display:block; font-size:10px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); margin-top:3px; }
+  .lbScore { font-size:19px; font-weight:700; color:var(--accent-2); font-variant-numeric:tabular-nums; letter-spacing:-.03em; }
+  #lbEmpty { width:100%; max-width:360px; padding:22px 16px; text-align:center; border:1px dashed var(--line); border-radius:4px; font-size:13px; color:var(--muted); line-height:1.6; }
+  #lbActions { width:100%; max-width:360px; display:flex; flex-direction:column; gap:10px; margin-top:4px; }
+  #lbActions .btn { width:100%; padding:19px; text-align:center; }
+
+  /* name entry on the result screen */
+  #submitBox { width:100%; max-width:360px; display:flex; flex-direction:column; gap:10px; }
+  #nameRow { display:flex; gap:8px; }
+  #nameInput {
+    flex:1; min-width:0;
+    padding:16px 14px;
+    font-family:inherit; font-size:16px; font-weight:700; letter-spacing:.06em;
+    text-transform:uppercase;
+    color:var(--text); background:var(--surface);
+    border:1px solid var(--line-2, #2a2a3a); border-radius:4px;
+    -webkit-user-select:text; user-select:text;
+    touch-action:auto;
+  }
+  #nameInput::placeholder { color:var(--muted); font-weight:500; letter-spacing:.18em; }
+  #nameInput:focus { outline:none; border-color:var(--accent); }
+  #btnSubmit { flex:0 0 auto; padding:16px 34px 16px 22px; font-size:12px; }
+  #submitMsg { font-size:11px; letter-spacing:.18em; text-transform:uppercase; color:var(--muted); min-height:14px; }
+  #submitMsg b { color:var(--accent-2); font-variant-numeric:tabular-nums; }
+
+  #toast {
+    position:absolute; left:50%; bottom:calc(26px + var(--sab));
+    transform:translate3d(-50%,14px,0);
+    padding:12px 22px;
+    background:var(--accent); color:var(--bg);
+    font-size:11px; font-weight:700; letter-spacing:.18em; text-transform:uppercase;
+    opacity:0; pointer-events:none;
+    transition:opacity 180ms ease, transform 180ms ease;
+    z-index:40;
+    clip-path:polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+    padding-right:30px;
+  }
+  #toast.on { opacity:1; transform:translate3d(-50%,0,0); }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ================= WELCOME ================= -->
+  <section class="screen active" id="screen-welcome">
+    <div id="wTop"><span class="rule"></span><span class="lbl">Human vs AI</span><span class="rule"></span></div>
+    <h1>AI<br><span>DARE</span></h1>
+    <div id="wTag"><b>3</b> CHALLENGES &nbsp;/&nbsp; <b>60</b> SECONDS</div>
+    <button class="btn" id="btnStart">Start</button>
+    <button class="btn ghost" id="btnWelcomeLb" style="margin-top:12px">Leaderboard</button>
+  </section>
+
+  <!-- ================= GAME ================= -->
+  <section class="screen" id="screen-game">
+    <div id="hud">
+      <div class="cell"><span class="lbl">Challenge</span><span class="v num" id="hudChal">1/3</span></div>
+      <div class="cell"><span class="lbl">Time</span><span class="v num" id="hudTime">60</span></div>
+      <div class="cell"><span class="lbl">Score</span><span class="v num" id="hudScore">0</span></div>
+    </div>
+    <div id="timebar"><div id="timebarFill"></div></div>
+
+    <!-- CHALLENGE 1: MEMORY -->
+    <div class="stage" id="stageMemory">
+      <div class="chip">01 / Memory</div>
+      <div class="prompt" id="memPrompt">Memorize</div>
+      <div id="memSeq"></div>
+      <div id="memOptions"></div>
+    </div>
+
+    <!-- CHALLENGE 2: REACTION -->
+    <div class="stage" id="stageReaction">
+      <div id="reactField">
+        <div id="reactTarget"><div class="ring"></div><div class="disc"></div></div>
+        <div id="reactInfo"><span class="rl">Wait for the target</span></div>
+        <div id="reactDots"><span></span><span></span><span></span></div>
+      </div>
+    </div>
+
+    <!-- CHALLENGE 3: PUZZLE -->
+    <div class="stage" id="stagePuzzle">
+      <div class="chip">03 / Logic</div>
+      <div class="prompt" id="puzPrompt"></div>
+      <div id="puzOptions"></div>
+    </div>
+
+    <div id="feedback"></div>
+  </section>
+
+  <!-- ================= RESULT ================= -->
+  <section class="screen" id="screen-result">
+    <div id="resScroll">
+
+      <div id="resScoreWrap" class="reveal">
+        <span class="lbl">Final Score</span>
+        <div id="resScore" class="num">0</div>
+        <div id="resScoreMax" class="lbl">Out of 1000</div>
+      </div>
+
+      <div id="bars" class="reveal">
+        <div class="bar-row">
+          <div class="bar-head"><span class="lbl">Reaction</span><span class="bar-val" id="valReaction">0%</span></div>
+          <div class="bar-track"><div class="bar-fill" id="fillReaction"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-head"><span class="lbl">Memory</span><span class="bar-val" id="valMemory">0%</span></div>
+          <div class="bar-track"><div class="bar-fill" id="fillMemory"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-head"><span class="lbl">Logic</span><span class="bar-val" id="valLogic">0%</span></div>
+          <div class="bar-track"><div class="bar-fill" id="fillLogic"></div></div>
+        </div>
+      </div>
+
+      <div id="personaEdge" class="edge shear reveal">
+        <div id="persona" class="edge-in shear">
+          <span class="lbl">Your Profile</span>
+          <div id="personaRow">
+            <div id="personaEmoji">🌱</div>
+            <div id="personaName">Warming Up</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="blocks" class="reveal">
+        <div class="block strength"><h3 class="lbl">Strength</h3><p id="txtStrength"></p></div>
+        <div class="block weakness"><h3 class="lbl">Weakness</h3><p id="txtWeakness"></p></div>
+        <div class="block verdict"><h3 class="lbl">AI Verdict</h3><p id="txtVerdict"></p></div>
+        <div class="block tip"><h3 class="lbl">Tip</h3><p id="txtTip"></p></div>
+      </div>
+
+      <div id="resStats" class="reveal"></div>
+
+      <div id="submitBox" class="reveal">
+        <span class="lbl">Add your run to the board</span>
+        <div id="nameRow">
+          <input id="nameInput" type="text" maxlength="14" placeholder="Your name"
+                 autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+          <button class="btn" id="btnSubmit">Submit</button>
+        </div>
+        <div id="submitMsg"></div>
+      </div>
+
+      <div id="resActions" class="reveal">
+        <button class="btn" id="btnAgain">Play Again</button>
+        <button class="btn ghost" id="btnLbFromResult">Leaderboard</button>
+        <button class="btn ghost" id="btnShare">Share</button>
+      </div>
+
+    </div>
+  </section>
+
+
+  <!-- ================= LEADERBOARD ================= -->
+  <section class="screen" id="screen-leaderboard">
+    <div id="lbScroll">
+      <div id="lbHead">
+        <span class="lbl">Hall of Fame</span>
+        <div id="lbTitle">Leaderboard</div>
+        <div id="lbMeta">
+          <span class="lbl" id="lbCount">&mdash; runs</span>
+          <span id="lbLive"><span class="pip"></span><span class="lbl">Live</span></span>
+        </div>
+      </div>
+      <div id="lbRows"></div>
+      <div id="lbEmpty">No runs recorded yet.<br>Be the first name on the board.</div>
+      <div id="lbActions">
+        <button class="btn" id="btnLbPlay">Play</button>
+        <button class="btn ghost" id="btnLbBack">Back</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="flash"></div>
+  <div id="toast">Copied</div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================
+     CONSTANTS
+     ========================================================= */
+  var TOTAL_TIME    = 60000;
+  var MEM_SHOW_MS   = 2500;
+  var MEM_MAX       = 300;
+  var REACT_MAX     = 400;
+  var REACT_ATTEMPTS= 3;
+  var PUZ_MAX       = 300;
+  var MAX_SCORE     = MEM_MAX + REACT_MAX + PUZ_MAX;   // 1000
+  var FEEDBACK_MS   = 1000;
+
+  var MEM_BUDGET_MS = 8000;
+  var PUZ_BUDGET_MS = 12000;
+
+  var REACT_BEST_MS = 250;     // -> axis 100
+  var REACT_WORST_MS= 800;     // -> axis 0
+
+  var COLORS = [
+    { name:'RED',    hex:'#FF2D3C' },
+    { name:'BLUE',   hex:'#2D6BFF' },
+    { name:'GREEN',  hex:'#00E08A' },
+    { name:'YELLOW', hex:'#FFD400' },
+    { name:'PURPLE', hex:'#A855F7' },
+    { name:'ORANGE', hex:'#FF5A00' }
+  ];
+
+  var ORDINALS = ['1st', '2nd', '3rd', '4th', '5th'];
+
+  var PUZZLES = [
+    { q:'2, 4, 8, 16, ?',       o:['24','32','30','20'],                        a:1 },
+    { q:'1, 1, 2, 3, 5, 8, ?',  o:['11','12','13','14'],                        a:2 },
+    { q:'3, 6, 11, 18, ?',      o:['27','25','24','29'],                        a:0 },
+    { q:'100, 50, 25, ?',       o:['10','15','12.5','20'],                      a:2 },
+    { q:'2, 3, 5, 7, 11, ?',    o:['12','13','14','15'],                        a:1 },
+    { q:'81, 27, 9, ?',         o:['1','3','6','4'],                            a:1 },
+    { q:'All bots compute. Zed computes. So Zed...',
+      o:['is a bot','may be a bot','is not a bot','is human'],                   a:1 },
+    { q:'If A > B and B > C, then', o:['A > C','C > A','A = C','unknown'],       a:0 },
+    { q:'1, 4, 9, 16, ?',       o:['20','24','25','36'],                        a:2 },
+    { q:'Which does NOT belong?', o:['2','9','5','7'],                          a:1 }
+  ];
+
+  /* =========================================================
+     PERSONAS — hardcoded fallback copy
+     ========================================================= */
+  var PERSONAS = {
+    APEX: {
+      id:'APEX', name:'APEX', emoji:'👑',
+      strength:'Every axis is firing. Fast hands, clean recall, and logic that holds up under a 60 second clock.',
+      weakness:'Almost nothing measurable — the only real risk is coasting on instinct instead of pushing your ceiling.',
+      verdict:'Top tier. Reaction, memory and logic all cleared 80. Most humans trade one axis for another; you did not.',
+      tip:'Replay and chase a sub-250ms average. That is the last margin left on the board.'
+    },
+    ALL_ROUNDER: {
+      id:'ALL_ROUNDER', name:'The All-Rounder', emoji:'🛡️',
+      strength:'Remarkably balanced. No axis dragged the others down, which is rarer than being great at one thing.',
+      weakness:'No standout spike. Balanced profiles win consistently but rarely post a record score.',
+      verdict:'A stable, well-rounded profile. You solve problems the same way whether they need speed, recall or reasoning.',
+      tip:'Pick one axis and specialise. Push reaction hardest — it has the steepest, fastest gains.'
+    },
+    SPEED_DEMON: {
+      id:'SPEED_DEMON', name:'Speed Demon', emoji:'⚡',
+      strength:'Reflexes well above average. You commit to a target the moment it exists, with no hesitation tax.',
+      weakness:'Speed is outrunning accuracy. Under time pressure you answer before you have finished reading.',
+      verdict:'Pure reflex build. Your hands are faster than your verification — brilliant on reaction, costly everywhere else.',
+      tip:'On the memory and logic rounds, give yourself one extra beat before tapping. You can afford it.'
+    },
+    ARCHIVE: {
+      id:'ARCHIVE', name:'The Archive', emoji:'🧠',
+      strength:'Excellent recall. You held an arbitrary sequence and pulled the exact position back on demand.',
+      weakness:'Slow on the trigger. Your reaction times cost points that your memory had already earned.',
+      verdict:'A storage-heavy profile. You retain everything you see — it just takes a moment to surface.',
+      tip:'Rest your thumb near the centre of the screen and watch the whole field, not one spot.'
+    },
+    COLD_LOGIC: {
+      id:'COLD_LOGIC', name:'Cold Logic', emoji:'🧩',
+      strength:'Strong reasoning. You found the pattern quickly and did not get pulled in by the decoy options.',
+      weakness:'Reflexes lag behind your thinking. Deliberation is your default, even when none is needed.',
+      verdict:'An analytical profile. You beat the puzzle comfortably, then gave the time back on raw reaction.',
+      tip:'Treat the reaction round as reflex, not decision. Do not think — just tap the instant the target exists.'
+    },
+    SNIPER: {
+      id:'SNIPER', name:'The Sniper', emoji:'🎯',
+      strength:'High accuracy. You got almost everything right — you simply refused to rush any of it.',
+      weakness:'Raw speed. Correct answers arriving late score a fraction of what fast ones do.',
+      verdict:'Accuracy over velocity. You rarely miss, but the clock is scoring you as much as the answers are.',
+      tip:'Points decay with time. Trust your first instinct — it was right more often than you gave it credit for.'
+    },
+    CHAOS_GENIUS: {
+      id:'CHAOS_GENIUS', name:'Chaos Genius', emoji:'🎲',
+      strength:'One axis is genuinely excellent. When you are in your element, you are hard to beat.',
+      weakness:'Wildly uneven. A 40+ point gap between your best and worst axis makes your results unpredictable.',
+      verdict:'A spiky, high-variance profile. Extraordinary in one dimension, and nowhere near it in another.',
+      tip:'Play to your peak, but spend one run deliberately drilling your weakest axis. The gap is closable.'
+    },
+    WARMING_UP: {
+      id:'WARMING_UP', name:'Warming Up', emoji:'🌱',
+      strength:'You finished a 60 second gauntlet on the first try — the baseline is set and it only goes up from here.',
+      weakness:'Nothing has locked in yet. The format is still new, so the clock is doing more damage than the questions.',
+      verdict:'Early run. These scores measure familiarity far more than ability — almost everyone jumps on run two.',
+      tip:'Go again. Knowing the memory round asks for one specific position is worth a large chunk on its own.'
+    }
+  };
+
+  /* =========================================================
+     STATE
+     ========================================================= */
+  var game = {
+    screen:'welcome',
+    running:false,
+    ended:false,
+    startedAt:0,
+    timeLeft:TOTAL_TIME,
+    score:0,
+    challenge:0,
+
+    results:[],
+    reactionTimes:[],
+    totalCorrect:0,
+    totalWrong:0,
+    totalElapsedMs:0,
+
+    stats: {
+      memory:{ answered:false, correct:false, timeMs:0, points:0 },
+      reaction:{ attempts:0, hits:0, falseStarts:0, avgMs:0, points:0, timeMs:0 },
+      puzzle:{ answered:false, correct:false, timeMs:0, points:0 }
+    },
+
+    axes:{ reaction:0, memory:0, logic:0 },
+    persona:null,
+
+    submitted:false,     // one leaderboard submission per run
+    remotePuzzles:[],    // filled in the background, falls back to PUZZLES
+    resultToken:0,       // invalidates in-flight verdict requests on replay
+
+    mem:null,
+    react:null,
+    puz:null,
+    timers:[]
+  };
+
+  /* =========================================================
+     DOM
+     ========================================================= */
+  function $(id) { return document.getElementById(id); }
+
+  var el = {
+    screens:{ welcome:$('screen-welcome'), game:$('screen-game'), result:$('screen-result'), leaderboard:$('screen-leaderboard') },
+    stages:{ memory:$('stageMemory'), reaction:$('stageReaction'), puzzle:$('stagePuzzle') },
+
+    btnStart:$('btnStart'),
+    hudChal:$('hudChal'), hudTime:$('hudTime'), hudScore:$('hudScore'),
+    timebarFill:$('timebarFill'),
+
+    memPrompt:$('memPrompt'), memSeq:$('memSeq'), memOptions:$('memOptions'),
+    reactField:$('reactField'), reactTarget:$('reactTarget'),
+    reactInfo:$('reactInfo'), reactDots:$('reactDots'),
+    puzPrompt:$('puzPrompt'), puzOptions:$('puzOptions'),
+    feedback:$('feedback'),
+    flash:$('flash'),
+
+    resScroll:$('resScroll'),
+    resScore:$('resScore'),
+    valReaction:$('valReaction'), valMemory:$('valMemory'), valLogic:$('valLogic'),
+    fillReaction:$('fillReaction'), fillMemory:$('fillMemory'), fillLogic:$('fillLogic'),
+    personaEmoji:$('personaEmoji'), personaName:$('personaName'),
+    txtStrength:$('txtStrength'), txtWeakness:$('txtWeakness'),
+    txtVerdict:$('txtVerdict'), txtTip:$('txtTip'),
+    resStats:$('resStats'),
+    btnAgain:$('btnAgain'), btnShare:$('btnShare'),
+
+    lbScroll:$('lbScroll'), lbRows:$('lbRows'), lbEmpty:$('lbEmpty'),
+    lbCount:$('lbCount'), lbLive:$('lbLive'),
+    btnLbPlay:$('btnLbPlay'), btnLbBack:$('btnLbBack'),
+    btnWelcomeLb:$('btnWelcomeLb'), btnLbFromResult:$('btnLbFromResult'),
+    nameInput:$('nameInput'), btnSubmit:$('btnSubmit'), submitMsg:$('submitMsg'),
+
+    toast:$('toast'),
+    reveals:null
+  };
+  el.reveals = Array.prototype.slice.call(document.querySelectorAll('.reveal'));
+
+  /* =========================================================
+     HELPERS
+     ========================================================= */
+  function rand(n) { return Math.floor(Math.random() * n); }
+
+  function shuffle(arr) {
+    var a = arr.slice(), i, j, t;
+    for (i = a.length - 1; i > 0; i--) {
+      j = rand(i + 1);
+      t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+  function now() { return performance.now(); }
+
+  function later(fn, ms) {
+    var id = setTimeout(function () {
+      game.timers = game.timers.filter(function (t) { return t !== id; });
+      if (!game.ended) fn();
+    }, ms);
+    game.timers.push(id);
+    return id;
+  }
+
+  function clearTimers() {
+    game.timers.forEach(clearTimeout);
+    game.timers = [];
+  }
+
+  var uiTimers = [];
+  function uiLater(fn, ms) {
+    var id = setTimeout(function () {
+      uiTimers = uiTimers.filter(function (t) { return t !== id; });
+      fn();
+    }, ms);
+    uiTimers.push(id);
+    return id;
+  }
+  function clearUiTimers() {
+    uiTimers.forEach(clearTimeout);
+    uiTimers = [];
+  }
+
+  /* ---------- haptics + flash + shake (presentation only) ---------- */
+  function buzz(pattern) {
+    try {
+      if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate(pattern);
+    } catch (err) { /* unsupported or blocked */ }
+  }
+
+  function flash(kind) {
+    el.flash.className = kind + ' on';
+    uiLater(function () { el.flash.className = kind; }, 160);
+  }
+
+  function shake(node) {
+    if (!node) return;
+    node.classList.remove('shake');
+    // force reflow so the animation can restart on a repeat wrong answer
+    void node.offsetWidth;
+    node.classList.add('shake');
+    node.addEventListener('animationend', function handler() {
+      node.classList.remove('shake');
+      node.removeEventListener('animationend', handler);
+    });
+  }
+
+  function activeStage() {
+    for (var k in el.stages) if (el.stages[k].classList.contains('on')) return el.stages[k];
+    return null;
+  }
+
+  // touchstart primary, pointerdown fallback, de-duplicated
+  function onTap(node, handler) {
+    var lock = 0;
+    function fire(e) {
+      var t = now();
+      if (t - lock < 400) return;
+      lock = t;
+      node.classList.add('pressed');
+      uiLater(function () { node.classList.remove('pressed'); }, 130);
+      handler(e);
+    }
+    node.addEventListener('touchstart', function (e) { e.preventDefault(); fire(e); }, { passive:false });
+    node.addEventListener('pointerdown', function (e) { e.preventDefault(); fire(e); }, { passive:false });
+    return node;
+  }
+
+  function setScreen(name) {
+    game.screen = name;
+    for (var k in el.screens) el.screens[k].classList.toggle('active', k === name);
+  }
+
+  function setStage(name) {
+    for (var k in el.stages) el.stages[k].classList.toggle('on', k === name);
+  }
+
+  function addScore(pts) {
+    game.score += pts;
+    el.hudScore.textContent = game.score;
+    return pts;
+  }
+
+  function speedFactor(elapsedMs, budgetMs) {
+    return clamp(1 - (elapsedMs / budgetMs), 0.3, 1);
+  }
+
+  function record(name, correct, timeMs, points) {
+    game.results.push({ name:name, correct:correct, timeMs:Math.round(timeMs), points:points });
+    if (correct) game.totalCorrect++; else game.totalWrong++;
+  }
+
+  function showFeedback(correct, pts, done) {
+    if (correct) {
+      buzz(15);
+      flash('ok');
+      el.feedback.innerHTML = '<div class="fb ok">Correct <span class="pts">+' + pts + '</span></div>';
+    } else {
+      buzz([40, 30, 40]);
+      flash('no');
+      shake(activeStage());
+      el.feedback.innerHTML = '<div class="fb no">Wrong</div>';
+    }
+    el.feedback.className = 'on';
+    later(function () {
+      el.feedback.className = '';
+      if (done) done();
+    }, FEEDBACK_MS);
+  }
+
+  /* =========================================================
+     AXES
+     ========================================================= */
+  function reactionAxis(avgMs, hits) {
+    if (!hits || !avgMs) return 0;
+    var span = REACT_WORST_MS - REACT_BEST_MS;
+    return Math.round(clamp(((REACT_WORST_MS - avgMs) / span) * 100, 0, 100));
+  }
+
+  function memoryAxis(s) {
+    if (!s.answered || !s.correct) return 0;
+    return Math.round(clamp((s.points / MEM_MAX) * 100, 0, 100));
+  }
+
+  function logicAxis(s) {
+    if (!s.answered || !s.correct) return 0;
+    return Math.round(clamp((s.points / PUZ_MAX) * 100, 0, 100));
+  }
+
+  function computeAxes() {
+    var r = game.stats.reaction;
+    game.axes = {
+      reaction: reactionAxis(r.avgMs, r.hits),
+      memory:   memoryAxis(game.stats.memory),
+      logic:    logicAxis(game.stats.puzzle)
+    };
+    return game.axes;
+  }
+
+  /* =========================================================
+     PERSONA — pure. First match wins, in this exact order.
+     ========================================================= */
+  function pickPersona(reaction, memory, logic, totalCorrect) {
+    var correct = totalCorrect || 0;
+    var max = Math.max(reaction, memory, logic);
+    var min = Math.min(reaction, memory, logic);
+    var spread = max - min;
+    var avg = (reaction + memory + logic) / 3;
+
+    if (reaction >= 80 && memory >= 80 && logic >= 80)   return PERSONAS.APEX;
+    if (spread <= 15 && avg >= 55)                       return PERSONAS.ALL_ROUNDER;
+    if (reaction >= 75 && (memory < 60 || logic < 60))   return PERSONAS.SPEED_DEMON;
+    if (memory >= 75 && reaction < 60)                   return PERSONAS.ARCHIVE;
+    if (logic >= 75 && reaction < 60)                    return PERSONAS.COLD_LOGIC;
+    if (reaction < 60 && correct >= 4)                   return PERSONAS.SNIPER;
+    if (spread >= 40)                                    return PERSONAS.CHAOS_GENIUS;
+    return PERSONAS.WARMING_UP;
+  }
+
+  /* =========================================================
+     GLOBAL TIMER
+     ========================================================= */
+  var tickId = 0;
+
+  function startTimer() {
+    clearInterval(tickId);
+    game.startedAt = now();
+    tickId = setInterval(tick, 100);
+  }
+
+  function tick() {
+    var elapsed = now() - game.startedAt;
+    game.timeLeft = Math.max(0, TOTAL_TIME - elapsed);
+    var secs = Math.ceil(game.timeLeft / 1000);
+    el.hudTime.textContent = secs;
+    el.hudTime.classList.toggle('warn', secs <= 10);
+    el.timebarFill.style.transform = 'scaleX(' + (game.timeLeft / TOTAL_TIME) + ')';
+    if (game.timeLeft <= 0) endGame('Time up');
+  }
+
+  function endGame(reason) {
+    if (game.ended) return;
+    game.ended = true;
+    game.running = false;
+    clearInterval(tickId);
+    clearTimers();
+    game.totalElapsedMs = Math.round(now() - game.startedAt);
+    el.feedback.className = '';
+    showResult(reason);
+  }
+
+  /* =========================================================
+     FLOW
+     ========================================================= */
+  function startGame() {
+    resetState();
+    game.running = true;
+    setScreen('game');
+    startTimer();
+    nextChallenge();
+  }
+
+  function resetState() {
+    clearInterval(tickId);
+    clearTimers();
+    clearUiTimers();
+    cancelCountUp();
+
+    game.running = false;
+    game.ended = false;
+    game.score = 0;
+    game.challenge = 0;
+    game.timeLeft = TOTAL_TIME;
+    game.results = [];
+    game.reactionTimes = [];
+    game.totalCorrect = 0;
+    game.totalWrong = 0;
+    game.totalElapsedMs = 0;
+    game.stats = {
+      memory:{ answered:false, correct:false, timeMs:0, points:0 },
+      reaction:{ attempts:0, hits:0, falseStarts:0, avgMs:0, points:0, timeMs:0 },
+      puzzle:{ answered:false, correct:false, timeMs:0, points:0 }
+    };
+    game.axes = { reaction:0, memory:0, logic:0 };
+    game.persona = null;
+    game.resultToken++;          // any in-flight verdict is now stale
+    game.mem = null;
+    game.react = null;
+    game.puz = null;
+
+    el.hudChal.textContent = '1/3';
+    el.hudTime.textContent = '60';
+    el.hudTime.classList.remove('warn');
+    el.hudScore.textContent = '0';
+    el.timebarFill.style.transform = 'scaleX(1)';
+    el.memSeq.innerHTML = '';
+    el.memOptions.innerHTML = '';
+    el.memPrompt.textContent = 'Memorize';
+    el.puzOptions.innerHTML = '';
+    el.puzPrompt.textContent = '';
+    el.reactTarget.className = '';
+    el.reactInfo.innerHTML = '<span class="rl">Wait for the target</span>';
+    resetReactDots();
+    el.feedback.className = '';
+    el.feedback.innerHTML = '';
+    el.flash.className = '';
+    for (var k in el.stages) el.stages[k].classList.remove('shake');
+    setStage('none');
+
+    el.resScore.textContent = '0';
+    el.fillReaction.style.transform = 'scaleX(0)';
+    el.fillMemory.style.transform = 'scaleX(0)';
+    el.fillLogic.style.transform = 'scaleX(0)';
+    el.valReaction.textContent = '0%';
+    el.valMemory.textContent = '0%';
+    el.valLogic.textContent = '0%';
+    game.submitted = false;
+    stopLbPolling();
+    el.submitMsg.textContent = '';
+    try {
+      var savedName = localStorage.getItem(NAME_KEY);
+      if (savedName) el.nameInput.value = savedName;
+    } catch (err) { /* non-fatal */ }
+    el.reveals.forEach(function (n) { n.classList.remove('in'); });
+    [el.txtStrength, el.txtWeakness, el.txtVerdict, el.txtTip]
+      .forEach(function (n) { n.classList.remove('swap'); });
+    el.resScroll.scrollTop = 0;
+    el.toast.classList.remove('on');
+  }
+
+  function nextChallenge() {
+    if (game.ended) return;
+    game.challenge++;
+    if (game.challenge > 3) { endGame('Complete'); return; }
+    el.hudChal.textContent = game.challenge + '/3';
+    if (game.challenge === 1)      startMemory();
+    else if (game.challenge === 2) startReaction();
+    else                           startPuzzle();
+  }
+
+  /* =========================================================
+     CHALLENGE 1 — MEMORY (max 300)
+     ========================================================= */
+  function startMemory() {
+    setStage('memory');
+
+    var seq = shuffle(COLORS).slice(0, 5);
+    var askIndex = rand(5);
+
+    game.mem = { seq:seq, askIndex:askIndex, shownAt:0, answeredAt:0 };
+
+    el.memPrompt.textContent = 'Memorize';
+    el.memOptions.innerHTML = '';
+    el.memSeq.innerHTML = '';
+    seq.forEach(function (c, i) {
+      var d = document.createElement('div');
+      d.className = 'dot';
+      d.style.background = c.hex;
+      d.style.animationDelay = (i * 60) + 'ms';
+      el.memSeq.appendChild(d);
+    });
+
+    later(function () {
+      el.memSeq.innerHTML = '';
+      askMemory();
+    }, MEM_SHOW_MS);
+  }
+
+  function askMemory() {
+    var m = game.mem;
+    var correct = m.seq[m.askIndex];
+
+    el.memPrompt.textContent = 'What was the ' + ORDINALS[m.askIndex] + ' color?';
+
+    var others = COLORS.filter(function (c) { return c.name !== correct.name; });
+    var opts = shuffle(shuffle(others).slice(0, 3).concat([correct]));
+
+    el.memOptions.innerHTML = '';
+    opts.forEach(function (c, i) {
+      var b = document.createElement('button');
+      b.className = 'swatch';
+      b.style.background = c.hex;
+      b.style.animationDelay = (i * 50) + 'ms';
+      onTap(b, function () { answerMemory(c, correct); });
+      el.memOptions.appendChild(b);
+    });
+
+    m.shownAt = now();
+  }
+
+  function answerMemory(picked, correct) {
+    var m = game.mem;
+    if (m.answeredAt) return;
+    m.answeredAt = now();
+
+    var taken = m.answeredAt - m.shownAt;
+    var isCorrect = picked.name === correct.name;
+    var pts = isCorrect ? addScore(Math.round(MEM_MAX * speedFactor(taken, MEM_BUDGET_MS))) : 0;
+
+    game.stats.memory = { answered:true, correct:isCorrect, timeMs:Math.round(taken), points:pts };
+    record('MEMORY', isCorrect, taken, pts);
+
+    el.memOptions.innerHTML = '';
+    showFeedback(isCorrect, pts, nextChallenge);
+  }
+
+  /* =========================================================
+     CHALLENGE 2 — REACTION (max 400, 3 attempts)
+     ========================================================= */
+  function resetReactDots() {
+    var kids = el.reactDots.children, i;
+    for (i = 0; i < kids.length; i++) kids[i].className = '';
+  }
+
+  function markReactDot(index, cls) {
+    var node = el.reactDots.children[index];
+    if (node) node.className = cls;
+  }
+
+  function startReaction() {
+    setStage('reaction');
+    resetReactDots();
+    game.react = {
+      attempt:0, points:0,
+      armed:false, live:false,
+      paintedAt:0,
+      times:[], falseStarts:0,
+      startedAt:now()
+    };
+    el.reactTarget.className = '';
+    nextReactionAttempt();
+  }
+
+  function nextReactionAttempt() {
+    var r = game.react;
+    if (game.ended || !r) return;
+
+    if (r.attempt >= REACT_ATTEMPTS) { finishReaction(); return; }
+
+    r.attempt++;
+    r.armed = true;
+    r.live = false;
+    el.reactTarget.className = '';
+    el.reactInfo.innerHTML = '<span class="rl">Attempt ' + r.attempt + ' / ' + REACT_ATTEMPTS + ' — wait</span>';
+
+    var delay = 1000 + Math.random() * 1500;   // 1 to 2.5s
+
+    later(function () {
+      if (!r.armed) return;
+
+      var w = el.reactField.clientWidth;
+      var h = el.reactField.clientHeight;
+      var size = 96;
+      var x = rand(Math.max(1, w - size));
+      var y = rand(Math.max(1, h - size - 34));
+
+      el.reactTarget.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
+      el.reactInfo.innerHTML = '';
+      el.reactTarget.classList.add('show');
+
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          if (game.ended) return;
+          r.paintedAt = now();
+          r.live = true;
+        });
+      });
+    }, delay);
+  }
+
+  function finishReaction() {
+    var r = game.react;
+    var taken = now() - r.startedAt;
+    var sum = r.times.reduce(function (a, b) { return a + b; }, 0);
+
+    game.stats.reaction = {
+      attempts:r.attempt,
+      hits:r.times.length,
+      falseStarts:r.falseStarts,
+      avgMs: r.times.length ? Math.round(sum / r.times.length) : 0,
+      points:r.points,
+      timeMs:Math.round(taken)
+    };
+    nextChallenge();
+  }
+
+  function handleReactionTap() {
+    var r = game.react;
+    if (!r || game.ended) return;
+
+    // tapped before the target existed -> false start, 0 points
+    if (r.armed && !r.live) {
+      r.armed = false;
+      r.falseStarts++;
+      el.reactTarget.className = '';
+      el.reactInfo.innerHTML = '<span class="rl">False start</span><span class="rn bad">0 PTS</span>';
+      markReactDot(r.attempt - 1, 'miss');
+      buzz([40, 30, 40]);
+      flash('no');
+      shake(el.stages.reaction);
+      record('REACTION ' + r.attempt, false, 0, 0);
+      later(nextReactionAttempt, 800);
+      return;
+    }
+
+    if (!r.live) return;
+
+    var ms = Math.round(now() - r.paintedAt);
+    r.live = false;
+    r.armed = false;
+    el.reactTarget.className = '';
+
+    r.times.push(ms);
+    game.reactionTimes.push(ms);
+
+    var pts = reactionPoints(ms);
+    r.points += pts;
+    addScore(pts);
+
+    markReactDot(r.attempt - 1, 'done');
+    buzz(15);
+    flash('ok');
+    el.reactInfo.innerHTML =
+      '<span class="rn">' + ms + '<span class="rl"> MS</span></span>' +
+      '<span class="rg">' + reactionGrade(ms) + ' &nbsp;+' + pts + '</span>';
+    record('REACTION ' + r.attempt, true, ms, pts);
+    later(nextReactionAttempt, 800);
+  }
+
+  function reactionGrade(ms) {
+    if (ms < 300) return 'Excellent';
+    if (ms < 500) return 'Good';
+    if (ms < 700) return 'Average';
+    return 'Low';
+  }
+
+  function reactionPoints(ms) {
+    var per = REACT_MAX / REACT_ATTEMPTS;
+    var f;
+    if (ms < 300)      f = 1.0;
+    else if (ms < 500) f = 0.7;
+    else if (ms < 700) f = 0.4;
+    else               f = 0.15;
+    return Math.round(per * f);
+  }
+
+  onTap(el.reactField, function () {
+    if (game.screen === 'game' && game.challenge === 2) handleReactionTap();
+  });
+
+  /* =========================================================
+     CHALLENGE 3 — PUZZLE / LOGIC (max 300)
+     ========================================================= */
+  function startPuzzle() {
+    setStage('puzzle');
+
+    // prefer a puzzle this player has not already been asked
+    var pool = activePuzzles();
+    var seen = loadSeen();
+    var fresh = pool.filter(function (x) { return seen.indexOf(x.q) === -1; });
+    var p = (fresh.length ? fresh : pool)[rand((fresh.length ? fresh : pool).length)];
+    rememberSeen(p.q);
+
+    // shuffle the option order so a repeat never looks identical
+    var order = shuffle([0, 1, 2, 3]);
+    p = {
+      q: p.q,
+      o: order.map(function (i) { return p.o[i]; }),
+      a: order.indexOf(p.a)
+    };
+
+    game.puz = { data:p, shownAt:0, answeredAt:0 };
+
+    el.puzPrompt.textContent = p.q;
+    el.puzOptions.innerHTML = '';
+
+    p.o.forEach(function (text, i) {
+      var b = document.createElement('button');
+      b.className = 'opt';
+      b.textContent = text;
+      b.style.animationDelay = (i * 50) + 'ms';
+      onTap(b, function () { answerPuzzle(i); });
+      el.puzOptions.appendChild(b);
+    });
+
+    game.puz.shownAt = now();
+  }
+
+  function answerPuzzle(index) {
+    var p = game.puz;
+    if (p.answeredAt) return;
+    p.answeredAt = now();
+
+    var taken = p.answeredAt - p.shownAt;
+    var isCorrect = index === p.data.a;
+    var pts = isCorrect ? addScore(Math.round(PUZ_MAX * speedFactor(taken, PUZ_BUDGET_MS))) : 0;
+
+    game.stats.puzzle = { answered:true, correct:isCorrect, timeMs:Math.round(taken), points:pts };
+    record('LOGIC', isCorrect, taken, pts);
+
+    el.puzOptions.innerHTML = '';
+    showFeedback(isCorrect, pts, nextChallenge);
+  }
+
+  /* =========================================================
+     RESULT
+     ========================================================= */
+  var countRaf = 0;
+
+  function cancelCountUp() {
+    if (countRaf) { cancelAnimationFrame(countRaf); countRaf = 0; }
+  }
+
+  function countUp(node, to, ms) {
+    cancelCountUp();
+    var start = now();
+    function step() {
+      var t = clamp((now() - start) / ms, 0, 1);
+      var eased = 1 - Math.pow(1 - t, 3);
+      node.textContent = Math.round(to * eased);
+      if (t < 1) countRaf = requestAnimationFrame(step);
+      else { node.textContent = to; countRaf = 0; }
+    }
+    countRaf = requestAnimationFrame(step);
+  }
+
+  function showResult(reason) {
+    setStage('none');
+
+    var axes = computeAxes();
+    var persona = pickPersona(axes.reaction, axes.memory, axes.logic, game.totalCorrect);
+    game.persona = persona;
+
+    el.personaEmoji.textContent = persona.emoji;
+    el.personaName.textContent  = persona.name;
+    el.txtStrength.textContent  = persona.strength;
+    el.txtWeakness.textContent  = persona.weakness;
+    el.txtVerdict.textContent   = persona.verdict;
+    el.txtTip.textContent       = persona.tip;
+
+    el.valReaction.textContent = axes.reaction + '%';
+    el.valMemory.textContent   = axes.memory + '%';
+    el.valLogic.textContent    = axes.logic + '%';
+
+    var rs = game.stats.reaction;
+    el.resStats.innerHTML = [
+      reason + ' &nbsp;/&nbsp; <b>' + (game.totalElapsedMs / 1000).toFixed(1) + 's</b> elapsed',
+      '<b>' + game.totalCorrect + '</b> correct &nbsp;/&nbsp; <b>' + game.totalWrong + '</b> wrong' +
+        (rs.falseStarts ? ' &nbsp;/&nbsp; <b>' + rs.falseStarts + '</b> false start' + (rs.falseStarts > 1 ? 's' : '') : ''),
+      'Reactions <b>' + (game.reactionTimes.length ? game.reactionTimes.join('</b> / <b>') + '</b> ms' : '—</b>'),
+      'Average <b>' + (rs.avgMs || 0) + '</b> ms'
+    ].join('<br>');
+
+    setScreen('result');
+    el.resScroll.scrollTop = 0;
+
+    el.reveals.forEach(function (node, i) {
+      uiLater(function () { node.classList.add('in'); }, 60 + i * 80);
+    });
+
+    // the screen is already fully populated above; the AI text swaps in later
+    requestVerdict(persona, axes);
+
+    uiLater(function () { countUp(el.resScore, game.score, 900); }, 160);
+    uiLater(function () { el.fillReaction.style.transform = 'scaleX(' + (axes.reaction / 100) + ')'; }, 380);
+    uiLater(function () { el.fillMemory.style.transform   = 'scaleX(' + (axes.memory   / 100) + ')'; }, 480);
+    uiLater(function () { el.fillLogic.style.transform    = 'scaleX(' + (axes.logic    / 100) + ')'; }, 580);
+  }
+
+  /* =========================================================
+     SHARE
+     ========================================================= */
+  function shareText() {
+    var a = game.axes;
+    var p = game.persona || PERSONAS.WARMING_UP;
+    return 'AI DARE — ' + game.score + '/' + MAX_SCORE + '\n' +
+           p.emoji + ' ' + p.name.toUpperCase() + '\n' +
+           'REACTION ' + a.reaction + ' · MEMORY ' + a.memory + ' · LOGIC ' + a.logic + '\n' +
+           '3 challenges. 60 seconds. Can you beat it?';
+  }
+
+  function toast(msg) {
+    el.toast.textContent = msg;
+    el.toast.classList.add('on');
+    uiLater(function () { el.toast.classList.remove('on'); }, 1600);
+  }
+
+  function copyFallback(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(
+        function () { toast('Copied'); },
+        function () { legacyCopy(text); }
+      );
+    } else {
+      legacyCopy(text);
+    }
+  }
+
+  function legacyCopy(text) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, ta.value.length);
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      toast(ok ? 'Copied' : 'Copy failed');
+    } catch (err) {
+      toast('Copy failed');
+    }
+  }
+
+  function doShare() {
+    var text = shareText();
+    if (navigator.share) {
+      var p;
+      try { p = navigator.share({ title:'AI DARE', text:text }); }
+      catch (err) { copyFallback(text); return; }
+      if (p && p.then) {
+        p.then(function () {}, function (err) {
+          if (!err || err.name !== 'AbortError') copyFallback(text);
+        });
+      }
+    } else {
+      copyFallback(text);
+    }
+  }
+
+  /* =========================================================
+     API — best effort only. Every path fails silently to the
+     hardcoded content already on screen. Nothing here blocks
+     the START button or gates a render.
+     ========================================================= */
+  var PUZZLES_URL = '/api/puzzles';
+  var VERDICT_URL = '/api/verdict';
+  var CLIENT_TIMEOUT_MS = 6000;   // server aborts at 4s; this is the outer guard
+
+  function postJSON(url, body, ms) {
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, ms);
+    var opts = { method:'POST', signal:controller.signal, headers:{ 'Content-Type':'application/json' } };
+    if (body) opts.body = JSON.stringify(body);
+    return fetch(url, opts)
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (data) { clearTimeout(timer); return data; });
+  }
+
+  /* ---------- puzzles: fetched on WELCOME mount, never awaited ---------- */
+
+  // maps the API shape onto the internal one used by startPuzzle
+  function adoptPuzzles(list) {
+    if (!Array.isArray(list)) return [];
+    var out = [];
+    list.forEach(function (p) {
+      if (!p || typeof p.question !== 'string') return;
+      if (!Array.isArray(p.options) || p.options.length !== 4) return;
+      var idx = Number(p.correct);
+      if (!(idx >= 0 && idx <= 3)) return;
+      out.push({ q:p.question, o:p.options.map(String), a:Math.floor(idx) });
+    });
+    return out;
+  }
+
+  function activePuzzles() {
+    return game.remotePuzzles.length ? game.remotePuzzles : PUZZLES;
+  }
+
+  /* ---------- recently-seen questions, so repeats are rare ---------- */
+  var SEEN_KEY = 'aidare.seen';
+  var SEEN_MAX = 40;
+
+  function loadSeen() {
+    try {
+      var raw = localStorage.getItem(SEEN_KEY);
+      var list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list : [];
+    } catch (err) { return []; }   // private mode / storage disabled
+  }
+
+  function rememberSeen(q) {
+    try {
+      var list = loadSeen();
+      list.push(q);
+      if (list.length > SEEN_MAX) list = list.slice(list.length - SEEN_MAX);
+      localStorage.setItem(SEEN_KEY, JSON.stringify(list));
+    } catch (err) { /* non-fatal */ }
+  }
+
+  function warmPuzzles() {
+    postJSON(PUZZLES_URL, null, CLIENT_TIMEOUT_MS).then(function (data) {
+      if (!data || data.source !== 'ai') return;   // fallback set == our own set
+      var adopted = adoptPuzzles(data.puzzles);
+      if (adopted.length) game.remotePuzzles = adopted;
+    });
+  }
+
+  /* ---------- verdict: fired on RESULT mount, swapped in on arrival ---------- */
+
+  function fadeSwap(node, text) {
+    if (!node || !text) return;
+    node.classList.add('swap');
+    uiLater(function () {
+      node.textContent = text;
+      node.classList.remove('swap');
+    }, 170);
+  }
+
+  function requestVerdict(persona, axes) {
+    var token = game.resultToken;
+    var times = game.reactionTimes;
+    var rs = game.stats.reaction;
+
+    postJSON(VERDICT_URL, {
+      persona: persona.name,
+      reaction: axes.reaction,
+      memory: axes.memory,
+      logic: axes.logic,
+      totalScore: game.score,
+      avgReactionMs: rs.avgMs || 0,
+      fastestMs: times.length ? Math.min.apply(null, times) : 0,
+      correctCount: game.totalCorrect,
+      wrongCount: game.totalWrong,
+      totalTimeSec: Number((game.totalElapsedMs / 1000).toFixed(1))
+    }, CLIENT_TIMEOUT_MS).then(function (data) {
+      if (!data || data.source !== 'ai') return;          // keep the persona copy
+      if (token !== game.resultToken) return;             // player already replayed
+      if (game.screen !== 'result') return;
+      fadeSwap(el.txtStrength, data.strength);
+      fadeSwap(el.txtWeakness, data.weakness);
+      fadeSwap(el.txtVerdict, data.verdict);
+      fadeSwap(el.txtTip, data.tip);
+    });
+  }
+
+  /* =========================================================
+     LEADERBOARD — Upstash-backed, polled while visible.
+     Entirely optional: if the store is unreachable the board says
+     so and the game is completely unaffected.
+     ========================================================= */
+  var LEADERBOARD_URL = '/api/leaderboard';
+  var POLL_MS = 4000;
+  var NAME_KEY = 'aidare.name';
+
+  var lbPollId = 0;
+  var lbMyKey = null;      // marks this device's own row on the board
+
+  function esc(str) {
+    return String(str).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function getJSON(url, ms) {
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, ms);
+    return fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (d) { clearTimeout(timer); return d; });
+  }
+
+  function renderLeaderboard(data) {
+    var live = !!(data && data.source === 'live');
+    el.lbLive.classList.toggle('on', live);
+
+    var entries = (data && Array.isArray(data.entries)) ? data.entries : [];
+    el.lbCount.textContent = live
+      ? (data.total === 1 ? '1 run' : data.total + ' runs')
+      : 'offline';
+
+    if (!entries.length) {
+      el.lbRows.innerHTML = '';
+      el.lbEmpty.style.display = '';
+      el.lbEmpty.innerHTML = live
+        ? 'No runs recorded yet.<br>Be the first name on the board.'
+        : 'Leaderboard is offline.<br>The game works fine without it.';
+      return;
+    }
+
+    el.lbEmpty.style.display = 'none';
+    el.lbRows.innerHTML = entries.map(function (e, i) {
+      var rank = i + 1;
+      var cls = 'lbRow' + (rank <= 3 ? ' top' + rank : '');
+      if (lbMyKey && lbMyKey === e.name + ':' + e.score) cls += ' me';
+      var sub = [e.persona || '', 'R' + e.reaction + ' M' + e.memory + ' L' + e.logic]
+        .filter(Boolean).join(' \u00b7 ');
+      return '<div class="' + cls + '" style="animation-delay:' + (i * 35) + 'ms">' +
+               '<span class="lbRank">' + rank + '</span>' +
+               '<span><span class="lbName">' + esc(e.name) + '</span>' +
+                 '<span class="lbSub">' + esc(sub) + '</span></span>' +
+               '<span class="lbScore">' + e.score + '</span>' +
+             '</div>';
+    }).join('');
+  }
+
+  function refreshLeaderboard() {
+    return getJSON(LEADERBOARD_URL, 6000).then(renderLeaderboard);
+  }
+
+  function startLbPolling() {
+    stopLbPolling();
+    refreshLeaderboard();
+    lbPollId = setInterval(function () {
+      if (game.screen !== 'leaderboard') { stopLbPolling(); return; }
+      if (document.hidden) return;          // never poll a backgrounded tab
+      refreshLeaderboard();
+    }, POLL_MS);
+  }
+
+  function stopLbPolling() {
+    if (lbPollId) { clearInterval(lbPollId); lbPollId = 0; }
+  }
+
+  function openLeaderboard() {
+    setScreen('leaderboard');
+    el.lbScroll.scrollTop = 0;
+    startLbPolling();
+  }
+
+  function submitScore() {
+    if (game.submitted) return;
+    var name = (el.nameInput.value || '').trim();
+    if (!name) { el.submitMsg.textContent = 'Enter a name first'; return; }
+
+    game.submitted = true;
+    el.submitMsg.textContent = 'Submitting\u2026';
+    try { localStorage.setItem(NAME_KEY, name); } catch (err) { /* non-fatal */ }
+
+    var a = game.axes;
+    var persona = game.persona || PERSONAS.WARMING_UP;
+
+    postJSON(LEADERBOARD_URL, {
+      name: name,
+      score: game.score,
+      persona: persona.name,
+      reaction: a.reaction,
+      memory: a.memory,
+      logic: a.logic,
+      avgMs: game.stats.reaction.avgMs || 0
+    }, 8000).then(function (data) {
+      if (!data || data.source !== 'live') {
+        game.submitted = false;               // let them retry
+        el.submitMsg.textContent = 'Leaderboard offline \u2014 try again later';
+        return;
+      }
+      lbMyKey = name.toUpperCase().slice(0, 14) + ':' + game.score;
+      el.submitMsg.innerHTML = data.rank
+        ? 'On the board at <b>#' + data.rank + '</b> of <b>' + data.total + '</b>'
+        : 'Added to the board';
+      buzz(15);
+      renderLeaderboard(data);
+    });
+  }
+
+  /* =========================================================
+     BOOT
+     ========================================================= */
+  onTap(el.btnStart, function () {
+    if (!game.running) { buzz(15); startGame(); }
+  });
+
+  onTap(el.btnAgain, function () {
+    resetState();
+    setScreen('welcome');
+    warmPuzzles();               // welcome mounted again -> fetch a fresh set
+  });
+
+  onTap(el.btnShare, doShare);
+  onTap(el.btnSubmit, submitScore);
+  onTap(el.btnWelcomeLb, openLeaderboard);
+  onTap(el.btnLbFromResult, openLeaderboard);
+  onTap(el.btnLbBack, function () { stopLbPolling(); setScreen('welcome'); });
+  onTap(el.btnLbPlay, function () { stopLbPolling(); startGame(); });
+
+  // the name field is the one place typing is allowed, so let it focus normally
+  el.nameInput.addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
+  el.nameInput.addEventListener('pointerdown', function (e) { e.stopPropagation(); }, { passive: true });
+
+  document.addEventListener('touchmove', function (e) {
+    if (el.resScroll.contains(e.target)) return;
+    if (el.lbScroll.contains(e.target)) return;
+    e.preventDefault();
+  }, { passive:false });
+  document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+  document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  // WELCOME is the mounted screen at load — start the background fetch now
+  warmPuzzles();
+
+  window.game = game;
+  window.pickPersona = pickPersona;
+})();
+</script>
+
+<script>
+/* Service worker registration.
+   Fails silently on file:// and on any browser without SW support —
+   the game runs identically either way, just without offline install. */
+(function () {
+  try {
+    if (!('serviceWorker' in navigator)) return;
+    window.addEventListener('load', function () {
+      try {
+        navigator.serviceWorker.register('sw.js', { scope: './' })
+          .catch(function () { /* registration rejected — ignore */ });
+      } catch (err) { /* ignore */ }
+    });
+  } catch (err) { /* ignore */ }
+})();
+</script>
+</body>
+</html>

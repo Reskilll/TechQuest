@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.ai_dare.twa",
+        "sha256_cert_fingerprints": ["14:1F:CE:1C:84:3A:ED:F7:66:28:31:11:0D:33:4A:03:16:3A:0C:88:E1:47:F9:2B:DF:D9:51:3A:E5:73:AF:B3"]
+      }
+    }]
