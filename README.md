@@ -11,7 +11,7 @@
 |---|---|
 | **Team name** | **Bug Free Squad** |
 | **Members** | Syed Saad Ur Rahman, Astha Kumari, Bhanodai Gupta |
-| **City / Venue** | _fill in your venue_ |
+| **City / Venue** | Hyderabad |
 
 ---
 
