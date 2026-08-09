@@ -9,9 +9,9 @@
 
 | | |
 |---|---|
-| **Team name** | _e.g. Team Nova_ |
-| **Members** | _Name 1, Name 2, Name 3_ |
-| **City / Venue** | _Pune / Hyderabad / Bengaluru / Chennai_ |
+| **Team name** | **Bug Free Squad** |
+| **Members** | Syed Saad Ur Rahman, Astha Kumari, Bhanodai Gupta |
+| **City / Venue** | _fill in your venue_ |
 
 ---
 
@@ -19,62 +19,125 @@
 
 | | |
 |---|---|
-| **App name** | _Your app name_ |
-| **Theme** | _Pick one:_ Simple game · Utility app · Productivity · Fun & social · Learning tool · Creative tool |
-| **One-liner** | _What your app does, in one sentence._ |
+| **App name** | **AI DARE — Human vs AI** |
+| **Theme** | **Fun & social** |
+| **One-liner** | A 60-second challenge that measures your reaction, memory and logic, then has an AI roast and coach you on your actual numbers. |
 
 ### What we built
-_A short paragraph: what the app does and who it's for._
+
+AI DARE is a 60-second arcade challenge built for passing a phone around at a
+launch event. One global timer runs across three mini-games — a **memory**
+round (recall a colour at a random position in a 5-colour sequence), a
+**reaction** round (three targets, timed from real paint via double-`rAF`, with
+false-start detection), and a **logic** round (an AI-generated puzzle).
+
+Your raw stats are normalised into three 0–100 axes — REACTION, MEMORY,
+LOGIC — and a pure local rule function sorts you into one of **8 personas**
+(APEX, Speed Demon, The Archive, Cold Logic, The Sniper, Chaos Genius,
+The All-Rounder, Warming Up). The AI then writes a verdict about *that* persona
+using *your* numbers. Every run can be posted to a **live leaderboard**, so a
+group can compete over a session.
+
+It's for anyone at a demo booth: zero instructions, one tap to start, a result
+worth screenshotting, and a scoreboard that makes people queue up for a rematch.
 
 ### How the AI is used
-- **Model:** _e.g. `openai/gpt-4o-mini` (via OpenRouter)_
-- **What the AI does:** _e.g. generates quiz questions from a topic the user types._
-- **AI pattern:** _Chat · Summarise · Classify · Generate · Extract · Vision_
+
+- **Model:** `openai/gpt-4o-mini` (via OpenRouter)
+- **What the AI does:**
+  1. **Writes the result copy** — a personalised verdict, strength, weakness and
+     coaching tip, generated from the player's real stats (avg reaction ms,
+     fastest tap, correct/wrong counts, per-axis scores) for their already-decided
+     persona.
+  2. **Generates the puzzles** — a fresh set every session, so no two players get
+     the same questions.
+- **AI pattern:** **Generate** (structured JSON generation, strictly validated)
+
+**The AI never gates the app.** Every AI call has a 4-second `AbortController`
+timeout, never returns a 500, and falls back to hardcoded content. The result
+screen renders the fallback copy *immediately* and only swaps in AI text if it
+arrives. **The game is fully playable offline.**
+
+**We don't trust the model's answer keys.** An LLM writing its own multiple-choice
+answers gets them wrong often enough to ruin a demo — during testing it gave us
+`3+5*2 → 10` and `A, C, E, G → H`. So the server **recomputes every answer** it
+can (arithmetic parser, plus arithmetic/geometric/Fibonacci/alternating/prime/
+quadratic sequence rules and letter sequences), silently repairs a mis-keyed
+index, and **drops any puzzle whose answer it cannot prove**.
 
 ---
 
 ## ▶️ How to run it
 
+This is a **web app** (PWA) packaged as an Android **TWA APK** — not an Android
+Studio project, so there's no Gradle sync. It runs three ways:
+
 ```bash
 # 1. Clone (your fork)
-git clone https://github.com/<your-username>/TechQuest.git
-cd TechQuest
+git clone https://github.com/samad001z/TechQuest.git
+cd TechQuest/ai-dare
 
-# 2. Add your OpenRouter key as described below, then open in Android Studio
-#    (let Gradle finish syncing before you Run)
+# 2a. Simplest — just open the file. Fully playable, AI falls back.
+#     open index.html
+
+# 2b. Any static server
+python -m http.server 8080
+
+# 2c. With the AI + leaderboard endpoints
+npm i -g vercel
+vercel dev
 ```
+
+**Or skip all of it:** open **https://ai-dare.vercel.app** on the phone →
+Chrome **⋮ → Install app**.
 
 **OpenRouter setup**
 - Base URL: `https://openrouter.ai/api/v1`
-- Model: `_your model_`
-- API key: stored as _e.g. a `local.properties` value / environment variable_ — **never committed** (see below).
+- Model: `openai/gpt-4o-mini`
+- API key: read from `process.env.OPENROUTER_API_KEY` **inside serverless
+  functions only** — it is never sent to the browser. Locally it goes in
+  `ai-dare/.env` (gitignored); in production it's a Vercel environment variable.
+  Copy `ai-dare/.env.example` to get started.
 
 **Build the APK**
-- Android Studio → `Build → Build Bundle(s)/APK(s) → Build APK(s)`
-- Output: `app/build/outputs/apk/debug/app-debug.apk`
+- Built with [PWABuilder](https://www.pwabuilder.com) → Android → Google Play
+- Package ID `app.vercel.ai_dare.twa`, verified against
+  `ai-dare/.well-known/assetlinks.json` so it launches fullscreen with no
+  browser address bar
+- Installed and tested on a **OnePlus Nord CE 3 Lite (Android 15)**:
+  `adb install -r ai-dare.apk`
 
 ---
 
 ## 📱 Demo
 
-- **APK:** _link or `app-debug.apk` in the repo_
-- **Screen recording:** _link to a short video of the app running on the iQOO_
-- **Screenshots:** _optional_
+- **Live app:** https://ai-dare.vercel.app
+- **APK:** https://ai-dare.vercel.app/ai-dare.apk — also committed at [`ai-dare/ai-dare.apk`](ai-dare/ai-dare.apk)
+- **Screen recording:** _add link_
+- **Full technical write-up:** [`ai-dare/README.md`](ai-dare/README.md)
 
 ---
 
 ## 🧰 Tech stack
-- Android (Kotlin / Java) · Android Studio
-- OpenRouter API (LLM)
-- _anything else you used_
+
+- **Frontend:** a single `index.html` — no framework, no bundler, no build step, zero dependencies
+- **Backend:** Vercel serverless functions (Node.js, ES modules)
+- **AI:** OpenRouter — `openai/gpt-4o-mini`
+- **Leaderboard:** Upstash Redis sorted set (`ZADD` / `ZREVRANGE`) over its REST API
+- **Offline/install:** Web App Manifest + service worker (cache-first shell, `/api` never cached)
+- **Android packaging:** PWABuilder Trusted Web Activity
+- **Icons:** generated with Python + Pillow ([`ai-dare/tools/make_icons.py`](ai-dare/tools/make_icons.py))
+
+Built for a 144 Hz demo device: animation is **transform and opacity only**, no
+`backdrop-filter`, no blur, no animated shadows, no canvas.
 
 ---
 
 ## ✅ Submission checklist
-- [ ] This README is filled in (team, theme, how to run)
-- [ ] The API key is **NOT** in the repo (see `.gitignore` below)
-- [ ] Final code pushed to **your fork**
-- [ ] APK and/or a screen recording added or linked
+- [x] This README is filled in (team, theme, how to run)
+- [x] The API key is **NOT** in the repo (see `.gitignore` below)
+- [x] Final code pushed to **your fork**
+- [x] APK and/or a screen recording added or linked
 - [ ] **Pull Request opened** from your fork → `Reskilll/TechQuest` **before the deadline**
 - [ ] PR title = your **team name**
 
