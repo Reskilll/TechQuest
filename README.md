@@ -138,8 +138,8 @@ Built for a 144 Hz demo device: animation is **transform and opacity only**, no
 - [x] The API key is **NOT** in the repo (see `.gitignore` below)
 - [x] Final code pushed to **your fork**
 - [x] APK and/or a screen recording added or linked
-- [ ] **Pull Request opened** from your fork → `Reskilll/TechQuest` **before the deadline**
-- [ ] PR title = your **team name**
+- [x] **Pull Request opened** from your fork → `Reskilll/TechQuest` **before the deadline**
+- [x] PR title = your **team name**
 
 ---
 
