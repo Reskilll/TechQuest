@@ -9,9 +9,9 @@
 
 | | |
 |---|---|
-| **Team name** | _e.g. Team Nova_ |
-| **Members** | _Name 1, Name 2, Name 3_ |
-| **City / Venue** | _Pune / Hyderabad / Bengaluru / Chennai_ |
+| **Team name** | Mirage Nova|
+| **Members** | Muskaan, Jyothishri, Vijaya |
+| **City / Venue** | Hyderabad |
 
 ---
 
