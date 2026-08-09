@@ -9,9 +9,9 @@
 
 | | |
 |---|---|
-| **Team name** | _e.g. Team Nova_ |
-| **Members** | _Name 1, Name 2, Name 3_ |
-| **City / Venue** | _Pune / Hyderabad / Bengaluru / Chennai_ |
+| **Team name** | AuraTry Team |
+| **Members** | Ayush |
+| **City / Venue** | Remote |
 
 ---
 
@@ -19,17 +19,17 @@
 
 | | |
 |---|---|
-| **App name** | _Your app name_ |
-| **Theme** | _Pick one:_ Simple game · Utility app · Productivity · Fun & social · Learning tool · Creative tool |
-| **One-liner** | _What your app does, in one sentence._ |
+| **App name** | AuraTry AR |
+| **Theme** | Fun & social |
+| **One-liner** | A live digital AR try-on experience with an AI stylist commentary. |
 
 ### What we built
-_A short paragraph: what the app does and who it's for._
+AuraTry AR is a native Android application that provides a live digital try-on experience on stage. It overlays AR clothing on the user's camera feed and calls an AI model to generate a funny stylist pitch when an outfit is selected, which is then spoken out loud using Text-To-Speech alongside haptic feedback.
 
 ### How the AI is used
-- **Model:** _e.g. `openai/gpt-4o-mini` (via OpenRouter)_
-- **What the AI does:** _e.g. generates quiz questions from a topic the user types._
-- **AI pattern:** _Chat · Summarise · Classify · Generate · Extract · Vision_
+- **Model:** `minimax/minimax-m3` (via OpenRouter)
+- **What the AI does:** Acts as an energetic, funny AI fashion stylist at a live tech hackathon to generate a 1-sentence hilarious pitch under 12 words for the selected outfit.
+- **AI pattern:** Generate
 
 ---
 
@@ -71,8 +71,8 @@ cd TechQuest
 ---
 
 ## ✅ Submission checklist
-- [ ] This README is filled in (team, theme, how to run)
-- [ ] The API key is **NOT** in the repo (see `.gitignore` below)
+- [x] This README is filled in (team, theme, how to run)
+- [x] The API key is **NOT** in the repo (see `.gitignore` below)
 - [ ] Final code pushed to **your fork**
 - [ ] APK and/or a screen recording added or linked
 - [ ] **Pull Request opened** from your fork → `Reskilll/TechQuest` **before the deadline**
