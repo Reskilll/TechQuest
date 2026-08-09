@@ -2,7 +2,7 @@
 
 **Team:** Bug Free Squad
 **Members:** Syed Saad Ur Rahman · Astha Kumari · Bhanodai Gupta
-**Theme:** Fun & Social
+**Theme:** Simple game
 **Project:** AI DARE — Human vs AI
 
 A 60-second challenge testing reaction, memory and logic. The app measures

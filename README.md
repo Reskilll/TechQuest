@@ -20,7 +20,7 @@
 | | |
 |---|---|
 | **App name** | **AI DARE — Human vs AI** |
-| **Theme** | **Fun & social** |
+| **Theme** | **Simple game** |
 | **One-liner** | A 60-second challenge that measures your reaction, memory and logic, then has an AI roast and coach you on your actual numbers. |
 
 ### What we built
@@ -115,6 +115,7 @@ Chrome **⋮ → Install app**.
 - **APK:** https://ai-dare.vercel.app/ai-dare.apk — also committed at [`ai-dare/ai-dare.apk`](ai-dare/ai-dare.apk)
 - **Screen recording:** _add link_
 - **Full technical write-up:** [`ai-dare/README.md`](ai-dare/README.md)
+- **Pitch notes:** [`PITCH.md`](PITCH.md)
 
 ---
 
