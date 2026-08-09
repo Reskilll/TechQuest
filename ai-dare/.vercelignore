@@ -1,0 +1,11 @@
+# Never upload secrets. Real env vars live in Vercel project settings.
+.env
+.env.*
+
+# Not needed at runtime
+tools/
+node_modules/
+.git
+.agents/
+.claude/
+skills-lock.json
