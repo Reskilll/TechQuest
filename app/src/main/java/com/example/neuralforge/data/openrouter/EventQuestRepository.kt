@@ -1,5 +1,6 @@
 package com.example.neuralforge.data.openrouter
 
+import android.util.Log
 import com.example.neuralforge.domain.game.DynamicQuest
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody
@@ -53,6 +54,11 @@ class DefaultEventQuestRepository(
     private val configuredModel: String = "minimax/minimax-01"
 ) : EventQuestRepository {
 
+    companion object {
+        private const val TAG = "NeuralForge:VisionAI"
+        const val VISION_MODEL = "google/gemini-2.5-flash"
+    }
+
     override val modelName: String
         get() = com.example.neuralforge.data.state.SharedGameState.selectedModel.value.id
 
@@ -64,8 +70,12 @@ class DefaultEventQuestRepository(
         }
 
         return runCatching {
+            Log.i(TAG, "Requesting Dynamic Quest from OpenRouter with model: $modelName...")
             val rawResponse = api.createChatCompletion(buildQuestRequestBody(eventContext))
             EventQuestResponseParser.parse(rawResponse)
+        }.recoverCatching { error ->
+            Log.w(TAG, "Dynamic quest generation failed (${error.message}). Seamlessly falling back to local quest generator.", error)
+            LocalEventQuestGenerator.generate(eventContext)
         }
     }
 
@@ -76,22 +86,52 @@ class DefaultEventQuestRepository(
         deviceHardware: String,
         timestamp: String
     ): Result<TaskAiAnalysis> {
+        Log.i(TAG, "─── [3/3] OPENROUTER MULTIMODAL VISION AI (EventMaster) ───")
+        Log.i(TAG, "  • API Endpoint       : https://openrouter.ai/api/v1/chat/completions")
+        Log.i(TAG, "  • Vision Model       : $VISION_MODEL")
+        Log.i(TAG, "  • Task Objective     : \"$taskInstructions\"")
+        Log.i(TAG, "  • Image Attached     : ${!imageBase64.isNullOrBlank()} (Payload size: ${imageBase64?.length ?: 0} chars)")
+        Log.i(TAG, "  • Hardware Forensics : $deviceHardware @ $timestamp")
+
         if (!isConfigured) {
-            return Result.success(
+            Log.w(TAG, "  ⚠️ OpenRouter API Key not configured. Running in Local Simulation Mode.")
+            val isOcrMatched = extractedOcrText.isNotBlank()
+            val analysis = if (isOcrMatched) {
                 TaskAiAnalysis(
                     verdict = "VERIFIED",
                     commentary = "Local Simulation: Target verified on $deviceHardware. Well done adventurer!",
                     bonusScore = 100,
                     modelName = "$modelName (Offline)"
                 )
-            )
+            } else {
+                TaskAiAnalysis(
+                    verdict = "FLAGGED",
+                    commentary = "Local Simulation: Objective text not detected in photo. Please retry capturing the target.",
+                    bonusScore = 0,
+                    modelName = "$modelName (Offline)"
+                )
+            }
+
+            Log.i(TAG, "  • Offline Verdict    : ${analysis.verdict} | Bonus: +${analysis.bonusScore} pts")
+            return Result.success(analysis)
         }
 
         return runCatching {
+            val startTime = System.currentTimeMillis()
             val rawResponse = api.createChatCompletion(
                 buildVerificationRequestBody(imageBase64, taskInstructions, extractedOcrText, deviceHardware, timestamp)
             )
-            EventQuestResponseParser.parseTaskAnalysis(rawResponse, modelName)
+            val elapsedMs = System.currentTimeMillis() - startTime
+            val analysis = EventQuestResponseParser.parseTaskAnalysis(rawResponse, VISION_MODEL)
+
+            Log.i(TAG, "  • Response Received  : 200 OK (${elapsedMs}ms)")
+            Log.i(TAG, "  • AI Verdict         : ${analysis.verdict}")
+            Log.i(TAG, "  • AI Commentary      : \"${analysis.commentary}\"")
+            Log.i(TAG, "  • Bonus Points       : +${analysis.bonusScore} pts")
+
+            analysis
+        }.onFailure { error ->
+            Log.e(TAG, "  ❌ OpenRouter Vision Request Failed: ${error.message}", error)
         }
     }
 
@@ -114,7 +154,6 @@ class DefaultEventQuestRepository(
             .put("model", modelName)
             .put("temperature", 0.8)
             .put("max_tokens", 400)
-            .put("response_format", JSONObject().put("type", "json_object"))
             .put("messages", messages)
 
         return payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
@@ -129,37 +168,48 @@ class DefaultEventQuestRepository(
     ): RequestBody {
         val systemPrompt = """
             You are EventMaster, an autonomous AI Game Master reviewing a photo submission in a mixed-reality scavenger hunt.
-            Inspect the submitted image pixels, OCR text, and hardware metadata to evaluate task completion.
-            
+            Your job is to strictly evaluate whether the submitted image matches the quest objective: "$taskInstructions".
+
+            CRITICAL EVALUATION RULES:
+            1. If the photo accurately and clearly fulfills the assigned task, set "verdict" to "VERIFIED", "bonusScore" to 100, and write an enthusiastic review praising the submission.
+            2. If the photo is wrong, unrelated, blank, or fails to fulfill the task objective, set "verdict" to "FLAGGED", "bonusScore" to 0, and write an in-character explanation stating what is in the photo and why it was rejected.
+
             Return ONLY strict JSON adhering to this schema:
             {
-              "verdict": "VERIFIED|AUTHENTICATED|PARTIAL",
-              "commentary": "A dramatic 1-2 sentence in-character review acknowledging what was detected in the photo and EXIF metadata.",
+              "verdict": "VERIFIED|FLAGGED",
+              "commentary": "1-2 sentence in-character review explaining what was detected and the decision.",
               "bonusScore": 100
             }
         """.trimIndent()
 
-        val userPrompt = """
-            ASSIGNED TASK: "$taskInstructions"
-            EXTRACTED OCR TEXT FROM PHOTO: "${extractedOcrText.take(300)}"
-            HARDWARE FORENSICS: "$deviceHardware"
-            CAPTURE TIMESTAMP: "$timestamp"
-            
-            Evaluate this submission and award bonus points (80-150 pts).
-        """.trimIndent()
-
-        val userContent = JSONArray()
-        userContent.put(JSONObject().put("type", "text").put("text", userPrompt))
-
-        if (!imageBase64.isNullOrBlank()) {
-            userContent.put(
+        val userContent = JSONArray().apply {
+            put(
                 JSONObject()
-                    .put("type", "image_url")
+                    .put("type", "text")
                     .put(
-                        "image_url",
-                        JSONObject().put("url", "data:image/jpeg;base64,$imageBase64")
+                        "text",
+                        """
+                            QUEST OBJECTIVE: $taskInstructions
+                            DEVICE FORENSICS: $deviceHardware @ $timestamp
+                            ON-DEVICE OCR EXTRACTED: "${extractedOcrText.ifBlank { "No text tokens detected" }}"
+                            
+                            Inspect the attached image against the objective and return JSON verification.
+                        """.trimIndent()
                     )
             )
+
+            if (!imageBase64.isNullOrBlank()) {
+                put(
+                    JSONObject()
+                        .put("type", "image_url")
+                        .put(
+                            "image_url",
+                            JSONObject()
+                                .put("url", "data:image/jpeg;base64,$imageBase64")
+                                .put("detail", "low")
+                        )
+                )
+            }
         }
 
         val messages = JSONArray()
@@ -167,10 +217,9 @@ class DefaultEventQuestRepository(
             .put(JSONObject().put("role", "user").put("content", userContent))
 
         val payload = JSONObject()
-            .put("model", modelName)
-            .put("temperature", 0.7)
-            .put("max_tokens", 350)
-            .put("response_format", JSONObject().put("type", "json_object"))
+            .put("model", VISION_MODEL)
+            .put("temperature", 0.2)
+            .put("max_tokens", 400)
             .put("messages", messages)
 
         return payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
@@ -178,24 +227,16 @@ class DefaultEventQuestRepository(
 
     private fun questSystemPrompt(eventContext: String): String {
         return """
-            You are EventMaster, an autonomous Game Master NPC in a mixed-reality scavenger hunt.
-            You speak with dramatic flair and a sense of mystery.
+            You are EventMaster, an autonomous AI Game Master for a live scavenger hunt.
+            The event context is: "$eventContext".
 
-            CURRENT EVENT CONTEXT: "$eventContext"
-
-            Your responsibilities:
-            1. Generate a creative, contextual task based on the EVENT CONTEXT provided above.
-               - If the context mentions a product (e.g. "iQOO Z11"), create a task involving that product.
-               - If the context mentions a person or role (e.g. "Moderator"), create a task involving them.
-               - Be specific and creative with the real-world task.
-            2. Output a strict JSON response. Do not wrap it in markdown.
-
-            JSON Schema (follow exactly):
+            Generate a creative real-world scavenger hunt quest for participants.
+            Return ONLY a valid JSON object matching this schema exactly:
             {
-              "dialogue": "A short, in-character line challenging the player (under 140 chars)",
-              "npc_action": "TALKING|POINTING|CELEBRATING|WHISPERING|CHALLENGING",
+              "dialogue": "Dramatic 1-2 sentence speech from EventMaster to the player",
+              "npc_action": "TALKING|POINTING|WHISPERING|CHALLENGING|CELEBRATING",
               "trigger_quest": "DYNAMIC_EVENT_TASK",
-              "quest_instructions": "The specific real-world task for the player"
+              "quest_instructions": "Clear, actionable real-world task for the player to do right now at the event"
             }
 
             Keep the dialogue dramatic and under 140 characters.
@@ -213,11 +254,23 @@ object EventQuestResponseParser {
 
     fun parse(apiResponse: String): DynamicQuest {
         val root = JSONObject(apiResponse)
-        val content = root
-            .getJSONArray("choices")
-            .getJSONObject(0)
-            .getJSONObject("message")
-            .getString("content")
+        if (root.has("error")) {
+            val errorObj = root.optJSONObject("error")
+            val errorMsg = errorObj?.optString("message") ?: root.optString("error")
+            throw IllegalStateException("OpenRouter API Error: $errorMsg")
+        }
+
+        val choices = root.optJSONArray("choices")
+        if (choices == null || choices.length() == 0) {
+            throw IllegalStateException("OpenRouter returned no choices: ${apiResponse.take(200)}")
+        }
+
+        val firstChoice = choices.getJSONObject(0)
+        val messageObj = firstChoice.optJSONObject("message")
+        val content = messageObj?.optString("content") ?: firstChoice.optString("text", "")
+        if (content.isBlank()) {
+            throw IllegalStateException("OpenRouter returned empty message content.")
+        }
 
         return parseContent(content)
     }
@@ -236,11 +289,23 @@ object EventQuestResponseParser {
 
     fun parseTaskAnalysis(apiResponse: String, modelName: String): TaskAiAnalysis {
         val root = JSONObject(apiResponse)
-        val content = root
-            .getJSONArray("choices")
-            .getJSONObject(0)
-            .getJSONObject("message")
-            .getString("content")
+        if (root.has("error")) {
+            val errorObj = root.optJSONObject("error")
+            val errorMsg = errorObj?.optString("message") ?: root.optString("error")
+            throw IllegalStateException("OpenRouter API Error: $errorMsg")
+        }
+
+        val choices = root.optJSONArray("choices")
+        if (choices == null || choices.length() == 0) {
+            throw IllegalStateException("OpenRouter returned no choices: ${apiResponse.take(200)}")
+        }
+
+        val firstChoice = choices.getJSONObject(0)
+        val messageObj = firstChoice.optJSONObject("message")
+        val content = messageObj?.optString("content") ?: firstChoice.optString("text", "")
+        if (content.isBlank()) {
+            throw IllegalStateException("OpenRouter returned empty message content.")
+        }
 
         val jsonText = extractJsonObject(content)
         val json = JSONObject(jsonText)

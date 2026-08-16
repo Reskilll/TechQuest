@@ -22,15 +22,15 @@ enum class OpenRouterModelTier(
         tierLabel = "Champion 🏆",
         badge = "🏆 Champion"
     ),
-    DEEPSEEK_V4_PRO(
+    DEEPSEEK_V3(
         id = "deepseek/deepseek-chat",
-        displayName = "DeepSeek V4 Pro",
+        displayName = "DeepSeek V3",
         tierLabel = "Fast & Smart ⚡",
         badge = "⚡ Fast & Smart"
     ),
-    DEEPSEEK_V4_FLASH(
-        id = "deepseek/deepseek-chat-v4-flash",
-        displayName = "DeepSeek V4 Flash",
+    GEMINI_FLASH(
+        id = "google/gemini-2.5-flash",
+        displayName = "Gemini 2.5 Flash",
         tierLabel = "Recommended 🚀",
         badge = "🚀 Recommended"
     );
@@ -65,9 +65,9 @@ object SharedGameState {
 
     fun cycleNextModel(): OpenRouterModelTier {
         val next = when (_selectedModel.value) {
-            OpenRouterModelTier.MINIMAX_M3 -> OpenRouterModelTier.DEEPSEEK_V4_PRO
-            OpenRouterModelTier.DEEPSEEK_V4_PRO -> OpenRouterModelTier.DEEPSEEK_V4_FLASH
-            OpenRouterModelTier.DEEPSEEK_V4_FLASH -> OpenRouterModelTier.MINIMAX_M3
+            OpenRouterModelTier.MINIMAX_M3 -> OpenRouterModelTier.DEEPSEEK_V3
+            OpenRouterModelTier.DEEPSEEK_V3 -> OpenRouterModelTier.GEMINI_FLASH
+            OpenRouterModelTier.GEMINI_FLASH -> OpenRouterModelTier.MINIMAX_M3
         }
         _selectedModel.value = next
         return next

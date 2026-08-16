@@ -17,8 +17,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import com.example.neuralforge.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,6 +76,7 @@ import com.example.neuralforge.ui.theme.CyberYellow
 import com.example.neuralforge.ui.theme.ElectricBlue
 import com.example.neuralforge.ui.theme.MagentaAccent
 import com.example.neuralforge.ui.theme.NeonGreen
+import com.example.neuralforge.ui.theme.CyberRed
 import kotlinx.coroutines.flow.collectLatest
 import java.io.File
 
@@ -275,19 +280,33 @@ private fun EventGameHeader(state: EventGameUiState) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Text(
-                    text = "EVENT QUEST",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 22.sp
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f, fill = false)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.app_logo),
+                    contentDescription = "NeuralForge Logo",
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, CyberBlue.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
                 )
-                Text(
-                    text = state.aiConnectionLabel,
-                    color = CyberBlue,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Column {
+                    Text(
+                        text = "EVENT QUEST",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 19.sp
+                    )
+                    Text(
+                        text = state.aiConnectionLabel,
+                        color = CyberBlue,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
             Surface(
                 color = CyberBlue.copy(alpha = 0.12f),
@@ -539,7 +558,7 @@ private fun VerifyingProgressCard() {
 
 @Composable
 private fun VerificationReportCard(report: VerificationReport) {
-    val accentColor = if (report.isOverallPassed) CyberGreen else CyberYellow
+    val accentColor = if (report.isOverallPassed) CyberGreen else CyberRed
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -555,7 +574,7 @@ private fun VerificationReportCard(report: VerificationReport) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (report.isOverallPassed) "🛡️ TASK AUTHENTICATED" else "🔍 VERIFICATION SCAN",
+                    text = if (report.isOverallPassed) "🛡️ TASK AUTHENTICATED" else "❌ TASK VERIFICATION FAILED",
                     color = accentColor,
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp
@@ -566,7 +585,7 @@ private fun VerificationReportCard(report: VerificationReport) {
                     shape = RoundedCornerShape(6.dp)
                 ) {
                     Text(
-                        text = if (report.isOverallPassed) "VERIFIED" else "ANALYZED",
+                        text = if (report.isOverallPassed) "VERIFIED" else "REJECTED",
                         color = accentColor,
                         fontWeight = FontWeight.Bold,
                         fontSize = 9.sp,

@@ -40,10 +40,17 @@ object ImageEncoder {
                 val out = ByteArrayOutputStream()
                 scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
                 val bytes = out.toByteArray()
-                Base64.encodeToString(bytes, Base64.NO_WRAP)
+                val base64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+
+                android.util.Log.i(
+                    "NeuralForge:ImageEncoder",
+                    "📸 Encoded Image: ${width}x${height} -> ${scaled.width}x${scaled.height} px | ${bytes.size / 1024} KB JPEG (${base64.length} Base64 chars)"
+                )
+
+                base64
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.e("NeuralForge:ImageEncoder", "❌ Failed to encode image: ${e.message}", e)
             null
         }
     }

@@ -2,6 +2,7 @@ package com.example.neuralforge.data.verification
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import com.example.neuralforge.domain.verification.VerificationReport
 import com.google.mlkit.vision.common.InputImage
@@ -24,6 +25,8 @@ import kotlin.coroutines.resume
  */
 object ImageVerificationService {
 
+    private const val TAG = "NeuralForge:ZeroTrust"
+
     data class MetadataAnalysis(
         val make: String,
         val model: String,
@@ -44,6 +47,9 @@ object ImageVerificationService {
      * Prevents players from using downloaded images, web screenshots, or old gallery photos.
      */
     fun verifyImageMetadata(context: Context, imageUri: Uri): MetadataAnalysis {
+        Log.i(TAG, "─── [1/3] EXIF DIGITAL FORENSICS & ANTI-CHEAT ───")
+        Log.i(TAG, "  • Image URI          : $imageUri")
+
         return try {
             context.contentResolver.openInputStream(imageUri)?.use { inputStream ->
                 val exif = ExifInterface(inputStream)
@@ -59,6 +65,14 @@ object ImageVerificationService {
 
                 // Verify timestamp freshness (live capture check)
                 val isLive = isTimestampRecent(dateTime)
+                val hasExif = make != "Unknown" || dateTime != null
+
+                Log.i(TAG, "  • Device Make        : $make")
+                Log.i(TAG, "  • Device Model       : $model")
+                Log.i(TAG, "  • Capture Timestamp  : ${dateTime ?: "Omitted / Live Stream"}")
+                Log.i(TAG, "  • Hardware Verified  : $isHardwareVerified (vivo/iQOO event device)")
+                Log.i(TAG, "  • Freshness Verified : $isLive (Session window freshness)")
+                Log.i(TAG, "  • Forensics Status   : ${if (hasExif) "VALID_EXIF_PRESENT" else "RAW_STREAM"}")
 
                 MetadataAnalysis(
                     make = make,
@@ -66,11 +80,14 @@ object ImageVerificationService {
                     dateTime = dateTime,
                     isHardwareVerified = isHardwareVerified,
                     isLiveCaptured = isLive,
-                    hasExifData = make != "Unknown" || dateTime != null
+                    hasExifData = hasExif
                 )
-            } ?: MetadataAnalysis("Unknown", "Unknown", null, isHardwareVerified = false, isLiveCaptured = true, hasExifData = false)
+            } ?: run {
+                Log.w(TAG, "  ⚠️ Could not open input stream for image URI: $imageUri")
+                MetadataAnalysis("Unknown", "Unknown", null, isHardwareVerified = false, isLiveCaptured = true, hasExifData = false)
+            }
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e(TAG, "  ❌ Error extracting EXIF metadata: ${e.message}", e)
             MetadataAnalysis("Unknown", "Unknown", null, isHardwareVerified = false, isLiveCaptured = true, hasExifData = false)
         }
     }
@@ -85,6 +102,9 @@ object ImageVerificationService {
     ): TextAnalysis = withContext(Dispatchers.IO) {
         suspendCancellableCoroutine { continuation ->
             try {
+                Log.i(TAG, "─── [2/3] ON-DEVICE GOOGLE ML KIT OCR (Text Recognition) ───")
+                Log.i(TAG, "  • Target Keywords    : $targetKeywords")
+
                 val inputImage = InputImage.fromFilePath(context, imageUri)
                 val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
 
@@ -98,16 +118,21 @@ object ImageVerificationService {
                             .filter { it.isNotEmpty() }
                             .filter { keyword -> extractedLower.contains(keyword.lowercase()) }
 
+                        val isKeywordFound = matched.isNotEmpty()
+                        Log.i(TAG, "  • Extracted Text     : \"${extracted.take(120).replace("\n", " ")}\"")
+                        Log.i(TAG, "  • Keywords Matched   : $matched (Count: ${matched.size})")
+                        Log.i(TAG, "  • OCR Verdict        : ${if (isKeywordFound) "✅ PASSED" else "⚠️ NO MATCH"}")
+
                         continuation.resume(
                             TextAnalysis(
                                 rawText = extracted,
                                 matchedKeywords = matched,
-                                isKeywordFound = matched.isNotEmpty()
+                                isKeywordFound = isKeywordFound
                             )
                         )
                     }
                     .addOnFailureListener { exception ->
-                        exception.printStackTrace()
+                        Log.e(TAG, "  ❌ ML Kit OCR Recognition Failed: ${exception.message}", exception)
                         continuation.resume(
                             TextAnalysis(
                                 rawText = "",
@@ -117,7 +142,7 @@ object ImageVerificationService {
                         )
                     }
             } catch (e: Exception) {
-                e.printStackTrace()
+                Log.e(TAG, "  ❌ Failed to prepare input image for ML Kit: ${e.message}", e)
                 continuation.resume(
                     TextAnalysis(
                         rawText = "",
@@ -149,11 +174,22 @@ object ImageVerificationService {
         }
 
         val contentPassed = textAnalysis.isKeywordFound
-        val overallPassed = contentPassed || (!enforceStrictHardware && metadataPassed)
+        val overallPassed = if (questTaskKeywords.isEmpty()) {
+            metadataPassed
+        } else {
+            contentPassed && metadataPassed
+        }
+
+        Log.i(TAG, "─── [On-Device Summary] ───")
+        Log.i(TAG, "  • Metadata Passed    : $metadataPassed")
+        Log.i(TAG, "  • Content Passed     : $contentPassed")
+        Log.i(TAG, "  • Local Overall Pass : $overallPassed")
 
         val feedback = buildString {
             if (contentPassed) {
-                append("✅ Vision Verified: Matched [${textAnalysis.matchedKeywords.joinToString(", ")}]. ")
+                append("✅ OCR Verified: Matched [${textAnalysis.matchedKeywords.joinToString(", ")}]. ")
+            } else if (questTaskKeywords.isNotEmpty()) {
+                append("⚠️ OCR: No target keywords matched in image. ")
             } else {
                 append("ℹ️ OCR scanned ${textAnalysis.rawText.take(40)}... ")
             }

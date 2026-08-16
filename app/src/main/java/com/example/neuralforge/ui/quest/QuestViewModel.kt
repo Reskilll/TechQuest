@@ -2,6 +2,7 @@ package com.example.neuralforge.ui.quest
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -146,58 +147,89 @@ class QuestViewModel(
                 timestamp = localReport.dateTime ?: "Live Capture"
             )
 
-            val finalReport = aiResult.fold(
-                onSuccess = { analysis ->
-                    localReport.copy(
-                        aiModelUsed = analysis.modelName,
-                        aiCommentary = analysis.commentary,
-                        feedbackMessage = "${localReport.feedbackMessage}\n🤖 Vision AI (${analysis.modelName}): \"${analysis.commentary}\""
-                    )
-                },
-                onFailure = {
-                    localReport.copy(
-                        aiModelUsed = openRouterRepository.modelName,
-                        aiCommentary = "Vision verified by ForgeGuide AI."
+            val aiAnalysis = aiResult.getOrNull()
+            val isAiVerified = aiAnalysis != null && (aiAnalysis.verdict.equals("AUTHENTICATED", ignoreCase = true) || aiAnalysis.verdict.equals("VERIFIED", ignoreCase = true))
+            val isAiFlagged = aiAnalysis != null && aiAnalysis.verdict.equals("FLAGGED", ignoreCase = true)
+
+            val isPassed = if (openRouterRepository.isConfigured) {
+                isAiVerified || (localReport.isContentPassed && !isAiFlagged)
+            } else {
+                localReport.isOverallPassed
+            }
+
+            val aiModelName = aiAnalysis?.modelName ?: openRouterRepository.modelName
+            val aiComment = aiAnalysis?.commentary
+                ?: if (isPassed) "Verified on ${localReport.make} ${localReport.model}." else "Verification failed: target logo not detected in photo."
+
+            val finalReport = localReport.copy(
+                aiModelUsed = aiModelName,
+                aiCommentary = aiComment,
+                isOverallPassed = isPassed,
+                feedbackMessage = "${localReport.feedbackMessage}\n🤖 Vision AI ($aiModelName): \"$aiComment\""
+            )
+
+            val awardedPoints = if (isPassed) (aiAnalysis?.bonusScore ?: 120) else 0
+
+            Log.i("NeuralForge:DecisionMatrix", "╔══════════════════════════════════════════════════════════════════╗")
+            Log.i("NeuralForge:DecisionMatrix", "║       NEURALFORGE ZERO-TRUST VERIFICATION DECISION MATRIX        ║")
+            Log.i("NeuralForge:DecisionMatrix", "╠══════════════════════════════════════════════════════════════════╣")
+            Log.i("NeuralForge:DecisionMatrix", "║ • Task Objective : Find and scan the physical iQOO logo wall     ║")
+            Log.i("NeuralForge:DecisionMatrix", "║ • Device Forensics: ${finalReport.make} ${finalReport.model} (${finalReport.dateTime ?: "Live"})")
+            Log.i("NeuralForge:DecisionMatrix", "║ • EXIF Authentic : ${finalReport.isMetadataAuthentic} | Hardware Match: ${finalReport.isHardwareVerified}")
+            Log.i("NeuralForge:DecisionMatrix", "║ • OCR Match      : ${finalReport.matchedKeywords.ifEmpty { listOf("None") }} | Content Pass: ${finalReport.isContentPassed}")
+            Log.i("NeuralForge:DecisionMatrix", "║ • Vision AI Model: $aiModelName")
+            Log.i("NeuralForge:DecisionMatrix", "║ • Vision Verdict : ${aiAnalysis?.verdict ?: "OFFLINE_SIMULATION"}")
+            Log.i("NeuralForge:DecisionMatrix", "║ • AI Commentary  : \"$aiComment\"")
+            Log.i("NeuralForge:DecisionMatrix", "║ • Final Decision : ${if (isPassed) "✅ PASSED & AUTHENTICATED (+${awardedPoints} pts)" else "❌ REJECTED (0 pts)"}")
+            Log.i("NeuralForge:DecisionMatrix", "╚══════════════════════════════════════════════════════════════════╝")
+
+            if (isPassed) {
+                val matchedKeywordsStr = if (finalReport.matchedKeywords.isNotEmpty()) {
+                    "Matched: ${finalReport.matchedKeywords.joinToString()}"
+                } else {
+                    "Vision Authenticated"
+                }
+
+                _uiState.update {
+                    it.copy(
+                        phase = GamePhase.OPEN_ROUTER_UNLOCKED,
+                        playerLandmark = Landmark.CAMERA_MARKER,
+                        playerSpeech = "Physical logo scanned ($matchedKeywordsStr).",
+                        npcSpeech = aiComment,
+                        discoveredLogo = true,
+                        isVerifyingLogo = false,
+                        logoVerificationReport = finalReport,
+                        dialogue = it.dialogue
+                            .plus(DialogueLine("Player", "Physical logo scanned ($matchedKeywordsStr)"))
+                            .plus(DialogueLine("ForgeGuide", aiComment))
+                            .trimDialogue(),
+                        errorMessage = null
                     )
                 }
-            )
 
-            val matchedKeywordsStr = if (finalReport.matchedKeywords.isNotEmpty()) {
-                "Matched: ${finalReport.matchedKeywords.joinToString()}"
-            } else {
-                "Text Scanned"
-            }
-
-            val aiComment = finalReport.aiCommentary ?: "Verified on ${finalReport.make} ${finalReport.model}. OpenRouter unlocked!"
-
-            _uiState.update {
-                it.copy(
-                    phase = GamePhase.OPEN_ROUTER_UNLOCKED,
-                    playerLandmark = Landmark.CAMERA_MARKER,
-                    playerSpeech = "Physical logo scanned ($matchedKeywordsStr).",
-                    npcSpeech = aiComment,
-                    discoveredLogo = true,
-                    isVerifyingLogo = false,
-                    logoVerificationReport = finalReport,
-                    dialogue = it.dialogue
-                        .plus(DialogueLine("Player", "Physical logo scanned ($matchedKeywordsStr)"))
-                        .plus(DialogueLine("ForgeGuide", aiComment))
-                        .trimDialogue(),
-                    errorMessage = null
+                LeaderboardRepository.recordTaskCompletion(
+                    playerName = "You (Player)",
+                    taskName = "iQOO Logo Wall Scan",
+                    points = awardedPoints,
+                    isExifVerified = finalReport.isMetadataAuthentic,
+                    isOcrVerified = finalReport.isContentPassed
                 )
+
+                askOpenRouter("Camera verified the physical iQOO logo with Vision AI ($aiModelName). Hardware forensics confirmed ${finalReport.make} ${finalReport.model} (${finalReport.dateTime ?: "Live"}). AI Verdict: $aiComment. Guide player to the masterclass zone.")
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isVerifyingLogo = false,
+                        logoVerificationReport = finalReport,
+                        npcSpeech = "Scan rejected: $aiComment",
+                        errorMessage = "Verification Failed: $aiComment Please aim directly at the iQOO logo.",
+                        dialogue = it.dialogue
+                            .plus(DialogueLine("Player", "Submitted photo for verification."))
+                            .plus(DialogueLine("ForgeGuide", "❌ $aiComment"))
+                            .trimDialogue()
+                    )
+                }
             }
-
-            val awardedPoints = aiResult.getOrNull()?.bonusScore ?: 120
-
-            LeaderboardRepository.recordTaskCompletion(
-                playerName = "You (Player)",
-                taskName = "iQOO Logo Wall Scan",
-                points = awardedPoints,
-                isExifVerified = finalReport.isMetadataAuthentic,
-                isOcrVerified = finalReport.isContentPassed
-            )
-
-            askOpenRouter("Camera verified the physical iQOO logo with Vision AI (${finalReport.aiModelUsed}). Hardware forensics confirmed ${finalReport.make} ${finalReport.model} (${finalReport.dateTime ?: "Live"}). AI Verdict: ${finalReport.aiCommentary}. Guide player to the masterclass zone.")
         }
     }
 

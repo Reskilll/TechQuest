@@ -150,25 +150,43 @@ class EventGameViewModel(
                 timestamp = localReport.dateTime ?: "Live capture"
             )
 
-            val finalReport = aiResult.fold(
-                onSuccess = { analysis ->
-                    localReport.copy(
-                        aiModelUsed = analysis.modelName,
-                        aiCommentary = analysis.commentary,
-                        feedbackMessage = "${localReport.feedbackMessage}\n🤖 AI Review (${analysis.modelName}): \"${analysis.commentary}\""
-                    )
-                },
-                onFailure = {
-                    localReport.copy(
-                        aiModelUsed = eventQuestRepository.modelName,
-                        aiCommentary = "Verified via On-Device Forensics & ML Kit OCR."
-                    )
-                }
+            val aiAnalysis = aiResult.getOrNull()
+            val isAiVerified = aiAnalysis != null && (aiAnalysis.verdict.equals("AUTHENTICATED", ignoreCase = true) || aiAnalysis.verdict.equals("VERIFIED", ignoreCase = true))
+            val isAiFlagged = aiAnalysis != null && aiAnalysis.verdict.equals("FLAGGED", ignoreCase = true)
+
+            val isPassed = if (eventQuestRepository.isConfigured) {
+                isAiVerified || (localReport.isContentPassed && !isAiFlagged)
+            } else {
+                localReport.isOverallPassed
+            }
+
+            val aiModelName = aiAnalysis?.modelName ?: eventQuestRepository.modelName
+            val aiComment = aiAnalysis?.commentary
+                ?: if (isPassed) "Verified via On-Device Forensics & ML Kit OCR." else "Task verification failed: target objective not found in photo."
+
+            val finalReport = localReport.copy(
+                aiModelUsed = aiModelName,
+                aiCommentary = aiComment,
+                isOverallPassed = isPassed,
+                feedbackMessage = "${localReport.feedbackMessage}\n🤖 AI Review ($aiModelName): \"$aiComment\""
             )
 
-            val awardedPoints = aiResult.getOrNull()?.bonusScore ?: 100
+            val awardedPoints = if (isPassed) (aiAnalysis?.bonusScore ?: 100) else 0
 
-            if (finalReport.isOverallPassed) {
+            android.util.Log.i("NeuralForge:DecisionMatrix", "╔══════════════════════════════════════════════════════════════════╗")
+            android.util.Log.i("NeuralForge:DecisionMatrix", "║       NEURALFORGE ZERO-TRUST VERIFICATION DECISION MATRIX        ║")
+            android.util.Log.i("NeuralForge:DecisionMatrix", "╠══════════════════════════════════════════════════════════════════╣")
+            android.util.Log.i("NeuralForge:DecisionMatrix", "║ • Quest Task     : ${quest?.questInstructions ?: "Dynamic Event Task"}")
+            android.util.Log.i("NeuralForge:DecisionMatrix", "║ • Device Hardware: ${finalReport.make} ${finalReport.model} (${finalReport.dateTime ?: "Live"})")
+            android.util.Log.i("NeuralForge:DecisionMatrix", "║ • EXIF Authentic : ${finalReport.isMetadataAuthentic} | Hardware Match: ${finalReport.isHardwareVerified}")
+            android.util.Log.i("NeuralForge:DecisionMatrix", "║ • OCR Match      : ${finalReport.matchedKeywords.ifEmpty { listOf("None") }} | Content Pass: ${finalReport.isContentPassed}")
+            android.util.Log.i("NeuralForge:DecisionMatrix", "║ • Vision AI Model: $aiModelName")
+            android.util.Log.i("NeuralForge:DecisionMatrix", "║ • Vision Verdict : ${aiAnalysis?.verdict ?: "OFFLINE_SIMULATION"}")
+            android.util.Log.i("NeuralForge:DecisionMatrix", "║ • AI Commentary  : \"$aiComment\"")
+            android.util.Log.i("NeuralForge:DecisionMatrix", "║ • Final Decision : ${if (isPassed) "✅ PASSED & AUTHENTICATED (+${awardedPoints} pts)" else "❌ REJECTED (0 pts)"}")
+            android.util.Log.i("NeuralForge:DecisionMatrix", "╚══════════════════════════════════════════════════════════════════╝")
+
+            if (isPassed) {
                 com.example.neuralforge.data.leaderboard.LeaderboardRepository.recordTaskCompletion(
                     playerName = "You (Player)",
                     taskName = quest?.questInstructions?.take(28) ?: "Event Quest Verified",
@@ -181,7 +199,8 @@ class EventGameViewModel(
             _uiState.update {
                 it.copy(
                     isVerifying = false,
-                    verificationReport = finalReport
+                    verificationReport = finalReport,
+                    errorMessage = if (!isPassed) "Task Not Verified: $aiComment" else null
                 )
             }
         }

@@ -45,6 +45,7 @@ object OpenRouterServiceFactory {
             .addInterceptor { chain ->
                 val requestBuilder = chain.request().newBuilder()
                     .header("Accept", "application/json")
+                    .header("HTTP-Referer", "https://neuralforge.app")
                     .header("X-Title", "NeuralForge Quest")
 
                 if (apiKey.isNotBlank()) {
@@ -56,7 +57,7 @@ object OpenRouterServiceFactory {
             .addInterceptor(
                 HttpLoggingInterceptor().apply {
                     level = if (BuildConfig.DEBUG) {
-                        HttpLoggingInterceptor.Level.BASIC
+                        HttpLoggingInterceptor.Level.BODY
                     } else {
                         HttpLoggingInterceptor.Level.NONE
                     }

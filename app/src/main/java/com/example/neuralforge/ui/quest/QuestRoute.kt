@@ -100,6 +100,7 @@ import com.example.neuralforge.ui.theme.NeonGreen
 import com.example.neuralforge.ui.theme.CyberGreen
 import com.example.neuralforge.ui.theme.CyberYellow
 import com.example.neuralforge.ui.theme.CyberBlue
+import com.example.neuralforge.ui.theme.CyberRed
 import android.content.ClipData
 import kotlinx.coroutines.flow.collectLatest
 import java.io.File
@@ -326,19 +327,33 @@ private fun QuestHeader(state: QuestUiState) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Text(
-                    text = "NEURALFORGE QUEST",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 22.sp
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f, fill = false)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.app_logo),
+                    contentDescription = "NeuralForge Logo",
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, CyberGreen.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
                 )
-                Text(
-                    text = state.aiConnectionLabel,
-                    color = Cyan,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Column {
+                    Text(
+                        text = "NEURALFORGE QUEST",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 19.sp
+                    )
+                    Text(
+                        text = state.aiConnectionLabel,
+                        color = Cyan,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
             Surface(
                 color = Amber.copy(alpha = 0.12f),
@@ -1275,7 +1290,7 @@ private fun QuestVerifyingCard() {
 
 @Composable
 private fun QuestVerificationReportCard(report: VerificationReport) {
-    val accentColor = if (report.isOverallPassed) CyberGreen else CyberYellow
+    val accentColor = if (report.isOverallPassed) CyberGreen else CyberRed
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -1291,7 +1306,7 @@ private fun QuestVerificationReportCard(report: VerificationReport) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (report.isOverallPassed) "🛡️ LOGO AUTHENTICATED" else "🔍 VERIFICATION SCAN",
+                    text = if (report.isOverallPassed) "🛡️ LOGO AUTHENTICATED" else "❌ LOGO SCAN REJECTED",
                     color = accentColor,
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp
@@ -1302,7 +1317,7 @@ private fun QuestVerificationReportCard(report: VerificationReport) {
                     shape = RoundedCornerShape(6.dp)
                 ) {
                     Text(
-                        text = if (report.isOverallPassed) "VERIFIED" else "ANALYZED",
+                        text = if (report.isOverallPassed) "VERIFIED" else "REJECTED",
                         color = accentColor,
                         fontWeight = FontWeight.Bold,
                         fontSize = 9.sp,
@@ -1440,8 +1455,8 @@ private fun QuestVerificationReportCard(report: VerificationReport) {
                     fontSize = 9.sp
                 )
                 Text(
-                    text = "+120 pts awarded",
-                    color = CyberGreen,
+                    text = if (report.isOverallPassed) "+120 pts awarded" else "0 pts (Try Again)",
+                    color = if (report.isOverallPassed) CyberGreen else CyberRed,
                     fontWeight = FontWeight.Bold,
                     fontSize = 10.sp
                 )

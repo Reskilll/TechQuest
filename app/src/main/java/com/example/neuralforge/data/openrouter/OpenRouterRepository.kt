@@ -1,5 +1,6 @@
 package com.example.neuralforge.data.openrouter
 
+import android.util.Log
 import com.example.neuralforge.domain.game.GamePhase
 import com.example.neuralforge.domain.game.Landmark
 import com.example.neuralforge.domain.game.NPCCommand
@@ -56,9 +57,18 @@ class DefaultOpenRouterRepository(
         }
 
         return runCatching {
+            Log.i("NeuralForge:OpenRouter", "Requesting NPC Command with model: $modelName...")
             val rawResponse = api.createChatCompletion(buildRequestBody(context))
             OpenRouterResponseParser.parse(rawResponse)
+        }.recoverCatching { error ->
+            Log.w("NeuralForge:OpenRouter", "AI command generation encountered error (${error.message}). Seamlessly recovering with local NPC generator.", error)
+            LocalNpcCommandGenerator.generate(context)
         }
+    }
+
+    companion object {
+        private const val TAG = "NeuralForge:VisionAI"
+        const val VISION_MODEL = "google/gemini-2.5-flash"
     }
 
     override suspend fun analyzeImageWithVision(
@@ -69,18 +79,42 @@ class DefaultOpenRouterRepository(
         model: String,
         timestamp: String
     ): Result<TaskAiAnalysis> {
+        Log.i(TAG, "─── [3/3] OPENROUTER MULTIMODAL VISION AI ───")
+        Log.i(TAG, "  • API Endpoint       : https://openrouter.ai/api/v1/chat/completions")
+        Log.i(TAG, "  • Vision Model       : $VISION_MODEL")
+        Log.i(TAG, "  • Task Context       : \"$taskContext\"")
+        Log.i(TAG, "  • Image Attached     : ${!imageBase64.isNullOrBlank()} (Payload size: ${imageBase64?.length ?: 0} chars)")
+        Log.i(TAG, "  • Forensics Input    : $make $model @ $timestamp")
+
         if (!isConfigured) {
-            return Result.success(
+            Log.w(TAG, "  ⚠️ OpenRouter API Key not configured. Running in Local Simulation Mode.")
+            val isTargetPresent = ocrText.contains("iqoo", ignoreCase = true) ||
+                    ocrText.contains("vivo", ignoreCase = true) ||
+                    ocrText.contains("logo", ignoreCase = true) ||
+                    ocrText.contains("z11", ignoreCase = true)
+
+            val analysis = if (isTargetPresent) {
                 TaskAiAnalysis(
                     verdict = "AUTHENTICATED",
                     commentary = "Local Vision Analysis: iQOO marker verified on $make $model. Signal approved!",
                     bonusScore = 120,
                     modelName = "$modelName (Offline)"
                 )
-            )
+            } else {
+                TaskAiAnalysis(
+                    verdict = "FLAGGED",
+                    commentary = "Local Vision Analysis: Target logo not detected in photo. Please aim at the iQOO logo wall.",
+                    bonusScore = 0,
+                    modelName = "$modelName (Offline)"
+                )
+            }
+
+            Log.i(TAG, "  • Offline Verdict    : ${analysis.verdict} | Bonus: +${analysis.bonusScore} pts")
+            return Result.success(analysis)
         }
 
         return runCatching {
+            val startTime = System.currentTimeMillis()
             val requestBody = buildVisionRequestBody(
                 imageBase64 = imageBase64,
                 taskContext = taskContext,
@@ -90,7 +124,17 @@ class DefaultOpenRouterRepository(
                 timestamp = timestamp
             )
             val rawResponse = api.createChatCompletion(requestBody)
-            EventQuestResponseParser.parseTaskAnalysis(rawResponse, modelName)
+            val elapsedMs = System.currentTimeMillis() - startTime
+            val analysis = EventQuestResponseParser.parseTaskAnalysis(rawResponse, VISION_MODEL)
+
+            Log.i(TAG, "  • Response Received  : 200 OK (${elapsedMs}ms)")
+            Log.i(TAG, "  • AI Verdict         : ${analysis.verdict}")
+            Log.i(TAG, "  • AI Commentary      : \"${analysis.commentary}\"")
+            Log.i(TAG, "  • Bonus Points       : +${analysis.bonusScore} pts")
+
+            analysis
+        }.onFailure { error ->
+            Log.e(TAG, "  ❌ OpenRouter Vision Request Failed: ${error.message}", error)
         }
     }
 
@@ -103,14 +147,17 @@ class DefaultOpenRouterRepository(
         timestamp: String
     ): RequestBody {
         val systemPrompt = """
-            You are ForgeGuide AI, the Game Master in a high-tech cyberpunk scavenger hunt.
-            Inspect the submitted camera photo, visual scene, extracted text, and hardware forensics.
-            Confirm whether the required target/logo (e.g. iQOO, brand logo, display screen) was authentically captured.
-            
+            You are ForgeGuide AI, the strict Game Master in a high-tech cyberpunk scavenger hunt.
+            Your job is to critically evaluate whether the submitted camera photo matches the quest objective: "$taskContext".
+
+            CRITICAL EVALUATION RULES:
+            1. If the photo clearly displays an iQOO logo, iQOO smartphone, vivo/iQOO branding, or digital iQOO display matching the objective, set "verdict" to "AUTHENTICATED", "bonusScore" to 120, and write an exciting in-character praise describing the visual details detected.
+            2. If the photo does NOT show an iQOO logo or related device (e.g. shows a random floor, face, keyboard, blank wall, desk, or wrong object), set "verdict" to "FLAGGED", "bonusScore" to 0, and write an in-character explanation stating exactly what is visible in the photo and why it was rejected.
+
             Return ONLY a valid JSON object matching this schema:
             {
-              "verdict": "AUTHENTICATED|VERIFIED|FLAGGED",
-              "commentary": "A dramatic 1-2 sentence Game Master breakdown describing the detected visual details and confirming authenticity.",
+              "verdict": "AUTHENTICATED|FLAGGED",
+              "commentary": "1-2 sentence Game Master breakdown of the visual evidence and verdict.",
               "bonusScore": 120
             }
         """.trimIndent()
@@ -143,8 +190,8 @@ class DefaultOpenRouterRepository(
             .put(JSONObject().put("role", "user").put("content", userContent))
 
         val payload = JSONObject()
-            .put("model", modelName)
-            .put("temperature", 0.7)
+            .put("model", VISION_MODEL)
+            .put("temperature", 0.2)
             .put("max_tokens", 400)
             .put("response_format", JSONObject().put("type", "json_object"))
             .put("messages", messages)
@@ -169,7 +216,6 @@ class DefaultOpenRouterRepository(
             .put("model", modelName)
             .put("temperature", 0.7)
             .put("max_tokens", 500)
-            .put("response_format", JSONObject().put("type", "json_object"))
             .put("messages", messages)
 
         return payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
@@ -215,11 +261,23 @@ class DefaultOpenRouterRepository(
 object OpenRouterResponseParser {
     fun parse(apiResponse: String): NPCCommandResponse {
         val root = JSONObject(apiResponse)
-        val content = root
-            .getJSONArray("choices")
-            .getJSONObject(0)
-            .getJSONObject("message")
-            .getString("content")
+        if (root.has("error")) {
+            val errorObj = root.optJSONObject("error")
+            val errorMsg = errorObj?.optString("message") ?: root.optString("error")
+            throw IllegalStateException("OpenRouter API Error: $errorMsg")
+        }
+
+        val choices = root.optJSONArray("choices")
+        if (choices == null || choices.length() == 0) {
+            throw IllegalStateException("OpenRouter returned no choices: ${apiResponse.take(200)}")
+        }
+
+        val firstChoice = choices.getJSONObject(0)
+        val messageObj = firstChoice.optJSONObject("message")
+        val content = messageObj?.optString("content") ?: firstChoice.optString("text", "")
+        if (content.isBlank()) {
+            throw IllegalStateException("OpenRouter returned empty message content.")
+        }
 
         return parseContent(content)
     }

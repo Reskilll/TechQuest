@@ -21,3 +21,4 @@ val Gray800 = Color(0xFF262626)
 // EventMaster NPC accent colors (aligned to the Yellow-Green-Blue theme)
 val MagentaAccent = CyberBlue // Replaced Magenta with CyberBlue for cohesive aesthetics
 val ElectricBlue = Color(0xFF007FFF)
+val CyberRed = Color(0xFFFF3366)
