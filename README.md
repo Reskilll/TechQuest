@@ -9,9 +9,9 @@
 
 | | |
 |---|---|
-| **Team name** | _e.g. Team Nova_ |
-| **Members** | _Name 1, Name 2, Name 3_ |
-| **City / Venue** | _Pune / Hyderabad / Bengaluru / Chennai_ |
+| **Team name** | Mirage Nova|
+| **Members** | Muskaan, Jyothisri, Vijaya |
+| **City / Venue** | Hyderabad |
 
 ---
 
@@ -19,17 +19,17 @@
 
 | | |
 |---|---|
-| **App name** | _Your app name_ |
-| **Theme** | _Pick one:_ Simple game · Utility app · Productivity · Fun & social · Learning tool · Creative tool |
-| **One-liner** | _What your app does, in one sentence._ |
+| **App name** |UniRide|
+| **Theme** | Utility app  |
+| **One-liner** | Compares everyday city ride fares across Uber, Ola, and Rapido to help users find the cheapest option. |
 
 ### What we built
-_A short paragraph: what the app does and who it's for._
+_UniRIDE is a city-focused ride comparison app designed for everyday short-distance travel in Hyderabad. Users enter their pickup and destination, choose a ride type such as Bike, Scooty, Auto, Cab, or Cab XL, and compare estimated fares and ETAs across Uber, Ola, and Rapido in one place. The app highlights the cheapest option and also provides a Pool/Shared Ride feature where users can add multiple stops and split the fare among passengers based on their individual journeys.._
 
 ### How the AI is used
 - **Model:** _e.g. `openai/gpt-4o-mini` (via OpenRouter)_
-- **What the AI does:** _e.g. generates quiz questions from a topic the user types._
-- **AI pattern:** _Chat · Summarise · Classify · Generate · Extract · Vision_
+- **What the AI does:**Analyzes the user's trip and ride information to provide intelligent ride recommendations, such as identifying the most cost-effective option and assisting with shared-ride fare allocation.._
+- **AI pattern:** _Classify · Recommend · Extract_
 
 ---
 
@@ -37,8 +37,8 @@ _A short paragraph: what the app does and who it's for._
 
 ```bash
 # 1. Clone (your fork)
-git clone https://github.com/<your-username>/TechQuest.git
-cd TechQuest
+git clone https://github.com/<mkhanamm>/team_12.git
+cd team_12
 
 # 2. Add your OpenRouter key as described below, then open in Android Studio
 #    (let Gradle finish syncing before you Run)
